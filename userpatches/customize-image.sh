@@ -194,6 +194,108 @@ log "AList 版本：${ALIST_TAG}"
 log "AList 安装路径：$(command -v alist)"
 log "AList systemd 服务：$(systemctl is-enabled alist.service)"
 
+#-----------------------------------------------------------------
+# ==========================================
+# 首次 SSH 登录后设置 AList 管理员密码
+# ==========================================
+
+log "配置首次启动 AList 密码初始化脚本"
+
+cat > /root/provisioning.sh <<'EOF'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+echo
+echo "======================================"
+echo "       OneCloud AList 初始化"
+echo "======================================"
+echo
+
+# 确保有交互终端
+if [[ ! -r /dev/tty ]]; then
+    echo "没有检测到交互终端，跳过 AList 密码设置"
+    exit 0
+fi
+
+# 将交互输入输出绑定到 SSH 终端
+exec </dev/tty >/dev/tty 2>&1
+
+echo "正在启动 AList..."
+systemctl start alist
+
+# 等待服务启动
+for i in $(seq 1 30); do
+    if systemctl is-active --quiet alist; then
+        break
+    fi
+    sleep 1
+done
+
+if ! systemctl is-active --quiet alist; then
+    echo "错误：AList 启动失败"
+    echo "请执行 systemctl status alist 检查"
+    exit 1
+fi
+
+# 给 AList 数据库初始化留一点时间
+sleep 2
+
+echo
+echo "请设置 AList Web 管理员密码"
+echo "用户名：admin"
+echo
+
+while true; do
+    read -rsp "请输入新密码: " PASS1
+    echo
+
+    read -rsp "请再次输入密码: " PASS2
+    echo
+
+    if [[ -z "$PASS1" ]]; then
+        echo "密码不能为空，请重新输入"
+        continue
+    fi
+
+    if [[ "$PASS1" != "$PASS2" ]]; then
+        echo "两次密码不一致，请重新输入"
+        continue
+    fi
+
+    break
+done
+
+echo
+echo "正在设置 AList 管理员密码..."
+
+if runuser -u alist -- /bin/sh -c \
+    'cd /var/lib/alist && exec /usr/local/bin/alist admin set "$1"' \
+    sh "$PASS1"; then
+
+    echo
+    echo "AList 管理员密码设置成功！"
+    echo "访问地址：http://设备IP:5244"
+    echo "登录账号：admin"
+else
+    echo
+    echo "密码设置失败，请检查 AList 数据库和服务状态"
+    unset PASS1 PASS2
+    exit 1
+fi
+
+unset PASS1 PASS2
+
+echo
+echo "OneCloud 首次初始化完成！"
+EOF
+
+chmod 700 /root/provisioning.sh
+
+log "首次启动 AList 密码初始化脚本配置完成"
+
+
+
+
 apt-get clean
 rm -rf /var/lib/apt/lists/*
 
