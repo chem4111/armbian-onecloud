@@ -171,18 +171,6 @@ install -d -m 0755 /etc/onecloud
 
 chmod 0644 /etc/onecloud/preinstalled-software
 
-# --------------------------------------------------
-# 预设 AList 管理员密码
-# --------------------------------------------------
-
-log "设置 AList 管理员密码"
-
-(
-    cd /var/lib/alist
-    /usr/local/bin/alist admin set 'admin'
-)
-
-log "AList 管理员密码设置完成"
 
 # 只设置开机启动，不在构建 chroot 中启动服务。
 systemctl enable alist.service
