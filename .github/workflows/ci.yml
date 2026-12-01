@@ -1,3 +1,4 @@
+
 name: CI
 
 on:
@@ -7,123 +8,160 @@ on:
       - Auto
     paths:
       - .github/workflows/ci.yml
+      - userpatches/**
 
 env:
   SCRIPT_REPO: ${{ github.repository }}
   SCRIPT_REF: ${{ github.ref_name }}
+
   UBOOT_REPO: chem4111/u-boot
-  #UBOOT_REPO: hzyitc/u-boot
   UBOOT_RELEASE: latest
   UBOOT_BURNIMG: eMMC.burn.img
+
   ARMBIAN_REPO: armbian/build
   ARMBIAN_REF: main
-  # PATCHES: 4077,5076
-  #PATCHES: 5076
-  #PATCHES_DISABLED: 5082
+
+  # 暂时不应用 Armbian 补丁
+  PATCHES: ""
 
 permissions:
   contents: write
 
 jobs:
+
+  # ==================================================
+  # 1. 准备构建信息
+  # ==================================================
+
   prepare:
     name: Prepare
     runs-on: ubuntu-22.04
+
     outputs:
-      env: ${{ steps.get.outputs.env }}
+      time: ${{ steps.get.outputs.time }}
+      tag: ${{ steps.get.outputs.tag }}
+      script_sha: ${{ steps.get.outputs.script_sha }}
+      uboot_tag: ${{ steps.get.outputs.uboot_tag }}
+      armbian_sha: ${{ steps.get.outputs.armbian_sha }}
+
     steps:
-      - id: get
-        name: Get repositories information
+
+      - name: Get repositories information
+        id: get
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          TIME="$(curl https://api.github.com/repos/${SCRIPT_REPO}/actions/runs/${GITHUB_RUN_ID} | jq -r .created_at)"
-          TAG="ci-$(date -d "${TIME}" -u +'%Y%m%d-%H%M%S-%Z')"
+          set -Eeuo pipefail
 
-          SCRIPT_SHA=$(curl https://api.github.com/repos/${SCRIPT_REPO}/commits/${SCRIPT_REF} | jq -r .sha)
-          #UBOOT_TAG=$(curl https://api.github.com/repos/${UBOOT_REPO}/releases/${UBOOT_RELEASE} | jq -r .tag_name)
-          UBOOT_TAG=$(curl -fsSL \
-                "https://api.github.com/repos/${UBOOT_REPO}/releases/${UBOOT_RELEASE}" \
-                | jq -r '.tag_name // empty')
-              
-              if [ -z "$UBOOT_TAG" ]; then
-                  echo "ERROR: U-Boot Release not found"
-                  exit 1
-              fi
-              
-              echo "U-Boot Release Tag: $UBOOT_TAG"
-          ARMBIAN_SHA=$(curl https://api.github.com/repos/${ARMBIAN_REPO}/commits/${ARMBIAN_REF} | jq -r .sha)
+          API_HEADER="Authorization: Bearer ${GH_TOKEN}"
 
-          cat <<EOF | sed -E 's/^  //' >>$GITHUB_ENV
-            TIME=$TIME
-            TAG=$TAG
-            SCRIPT_SHA=$SCRIPT_SHA
-            UBOOT_TAG=$UBOOT_TAG
-            ARMBIAN_SHA=$ARMBIAN_SHA
-          EOF
-          echo "env=$(cat $GITHUB_ENV | base64 -w 0)" >>$GITHUB_OUTPUT
+          echo "===== 获取构建时间 ====="
+
+          TIME="$(curl -fsSL \
+            -H "$API_HEADER" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${SCRIPT_REPO}/actions/runs/${GITHUB_RUN_ID}" \
+            | jq -er '.created_at')"
+
+          TAG="ci-$(date -d "$TIME" -u +'%Y%m%d-%H%M%S-UTC')"
+
+          echo "===== 获取脚本仓库提交 ====="
+
+          SCRIPT_SHA="$(curl -fsSL \
+            -H "$API_HEADER" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${SCRIPT_REPO}/commits/${SCRIPT_REF}" \
+            | jq -er '.sha')"
+
+          echo "===== 获取 U-Boot Release ====="
+
+          UBOOT_TAG="$(curl -fsSL \
+            -H "$API_HEADER" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${UBOOT_REPO}/releases/${UBOOT_RELEASE}" \
+            | jq -er '.tag_name')"
+
+          echo "===== 获取 Armbian 提交 ====="
+
+          ARMBIAN_SHA="$(curl -fsSL \
+            -H "$API_HEADER" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${ARMBIAN_REPO}/commits/${ARMBIAN_REF}" \
+            | jq -er '.sha')"
+
+          {
+            echo "time=$TIME"
+            echo "tag=$TAG"
+            echo "script_sha=$SCRIPT_SHA"
+            echo "uboot_tag=$UBOOT_TAG"
+            echo "armbian_sha=$ARMBIAN_SHA"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "TIME=$TIME"
+            echo "TAG=$TAG"
+            echo "SCRIPT_SHA=$SCRIPT_SHA"
+            echo "UBOOT_TAG=$UBOOT_TAG"
+            echo "ARMBIAN_SHA=$ARMBIAN_SHA"
+          } >> "$GITHUB_ENV"
+
+          echo "TIME=$TIME"
+          echo "TAG=$TAG"
+          echo "SCRIPT_SHA=$SCRIPT_SHA"
+          echo "UBOOT_TAG=$UBOOT_TAG"
+          echo "ARMBIAN_SHA=$ARMBIAN_SHA"
 
       - name: Show repositories information
+        shell: bash
         run: |
-          C_RESET="\e[0m"
-          C_BLACK="\e[30m"
-          C_RED="\e[31m"
-          C_GREEN="\e[32m"
-          C_YELLOW="\e[33m"
-          C_BLUE="\e[34m"
-          C_MAGENTA="\e[35m"
-          C_CYAN="\e[36m"
-          C_GRAY="\e[37m"
+          echo "===== Build Information ====="
 
-          echo -e "$(cat <<EOF | sed -E 's/^  //'
-            TIME: ${C_GREEN}$(date -d "$TIME" +'%Y-%m-%d %H:%M:%S %Z(%:z)')${C_RESET}
-            Script: ${C_BLUE}${SCRIPT_REPO}${C_RESET}@${C_MAGENTA}${SCRIPT_REF}${C_RESET}(https://github.com/${SCRIPT_REPO}/tree/${SCRIPT_REF})
-                    ${C_YELLOW}${SCRIPT_SHA}${C_RESET}(https://github.com/${SCRIPT_REPO}/tree/${SCRIPT_SHA})
-            U-Boot: ${C_BLUE}${UBOOT_REPO}${C_RESET}@${C_MAGENTA}${UBOOT_RELEASE}${C_RESET}(https://github.com/${UBOOT_REPO}/releases/tag/${UBOOT_RELEASE})
-                    ${C_MAGENTA}${UBOOT_TAG}${C_RESET}(https://github.com/${UBOOT_REPO}/releases/tag/${UBOOT_TAG})
-            Armbian: ${C_BLUE}${ARMBIAN_REPO}${C_RESET}@${C_MAGENTA}${ARMBIAN_REF}${C_RESET}(https://github.com/${ARMBIAN_REPO}/tree/${ARMBIAN_REF})
-                     ${C_YELLOW}${ARMBIAN_SHA}${C_RESET}(https://github.com/${ARMBIAN_REPO}/tree/${ARMBIAN_SHA})
-          EOF
-          )"
+          echo "Time:    ${TIME}"
+          echo "Tag:     ${TAG}"
 
-          if [[ -n "${PATCHES}" ]]; then
-            echo -e "\nPatches:"
-            while read -r id; do
-              echo -e "  ${C_BLUE}armbian/build${C_RESET}#${C_MAGENTA}${id}${C_RESET}(http://github.com/armbian/build/pull/${id})"
-            done < <(echo -e "${PATCHES}" | tr ',' '\n')
-          fi
+          echo "Script:  ${SCRIPT_REPO}@${SCRIPT_REF}"
+          echo "SHA:     ${SCRIPT_SHA}"
 
-          cat <<EOF | sed -E 's/^  //' >>$GITHUB_STEP_SUMMARY
-            # $(date -d "$TIME" +'%Y-%m-%d %H:%M:%S %Z(%:z)')
+          echo "U-Boot:  ${UBOOT_REPO}@${UBOOT_TAG}"
+          echo "Armbian: ${ARMBIAN_REPO}@${ARMBIAN_SHA}"
 
-            ## Sources
-            Script: [${SCRIPT_REPO}@${SCRIPT_REF}](https://github.com/${SCRIPT_REPO}/tree/${SCRIPT_REF}) ([\`${SCRIPT_SHA}\`](https://github.com/${SCRIPT_REPO}/tree/${SCRIPT_SHA}))
-            U-Boot: [${UBOOT_REPO}@${UBOOT_RELEASE}](https://github.com/${UBOOT_REPO}/releases/tag/${UBOOT_RELEASE}) ([\`${UBOOT_TAG}\`](https://github.com/${UBOOT_REPO}/releases/tag/${UBOOT_TAG}))
-            Armbian: [${ARMBIAN_REPO}@${ARMBIAN_REF}](https://github.com/${ARMBIAN_REPO}/tree/${ARMBIAN_REF}) ([\`${ARMBIAN_SHA}\`](https://github.com/${ARMBIAN_REPO}/tree/${ARMBIAN_SHA}))
+          {
+            echo "# Build Information"
+            echo
+            echo "- Time: ${TIME}"
+            echo "- Script: ${SCRIPT_REPO}@${SCRIPT_REF}"
+            echo "- Script SHA: ${SCRIPT_SHA}"
+            echo "- U-Boot: ${UBOOT_REPO}@${UBOOT_TAG}"
+            echo "- Armbian: ${ARMBIAN_REPO}@${ARMBIAN_SHA}"
+            echo "- Board: onecloud"
+            echo "- Kernel: current"
+            echo "- Release: noble"
+            echo "- Type: minimal"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-            ${PATCHES:+$(
-              echo "## Patches"
-              echo "${PATCHES}" | tr ',' '\n' | sed -E 's|(.*)|[armbian/build#\1](http://github.com/armbian/build/pull/\1)|'
-            )}
-          EOF
-
-      - name: Generate release informations
+      - name: Generate release information
+        shell: bash
         run: |
-          cat <<EOF | sed -E 's/^  //' | tee Release.md
-            CI $(date -d "$TIME" +'%Y-%m-%d %H:%M:%S %Z(%:z)')
+          {
+            echo "CI $(date -d "$TIME" +'%Y-%m-%d %H:%M:%S UTC')"
+            echo
+            echo "# Sources"
+            echo
+            echo "- Script: ${SCRIPT_REPO}@${SCRIPT_REF}"
+            echo "- Script SHA: ${SCRIPT_SHA}"
+            echo "- U-Boot: ${UBOOT_REPO}@${UBOOT_TAG}"
+            echo "- Armbian: ${ARMBIAN_REPO}@${ARMBIAN_SHA}"
+            echo
+            echo "# Build"
+            echo
+            echo "- Board: onecloud"
+            echo "- Kernel: current"
+            echo "- OS: Ubuntu Noble"
+            echo "- Type: minimal"
+          } > Release.md
 
-            # Sources
-            Script: [${SCRIPT_REPO}@${SCRIPT_REF}](https://github.com/${SCRIPT_REPO}/tree/${SCRIPT_REF}) ([\`${SCRIPT_SHA}\`](https://github.com/${SCRIPT_REPO}/tree/${SCRIPT_SHA}))
-            U-Boot: [${UBOOT_REPO}@${UBOOT_RELEASE}](https://github.com/${UBOOT_REPO}/releases/tag/${UBOOT_RELEASE}) ([\`${UBOOT_TAG}\`](https://github.com/${UBOOT_REPO}/releases/tag/${UBOOT_TAG}))
-            Armbian: [${ARMBIAN_REPO}@${ARMBIAN_REF}](https://github.com/${ARMBIAN_REPO}/tree/${ARMBIAN_REF}) ([\`${ARMBIAN_SHA}\`](https://github.com/${ARMBIAN_REPO}/tree/${ARMBIAN_SHA}))
-
-            ${PATCHES:+$(
-              echo "# Patches"
-              echo "${PATCHES}" | tr ',' '\n' | sed -E 's|(.*)|[armbian/build#\1](http://github.com/armbian/build/pull/\1)|'
-            )}
-
-            # SHA256
-          EOF
-
-          echo "NAME=$(head --line=1 Release.md)" >>$GITHUB_ENV
-          tail --line=+2 Release.md >Body.md
+          echo "NAME=$(head -n 1 Release.md)" >> "$GITHUB_ENV"
 
       - name: Create release
         uses: softprops/action-gh-release@v3
@@ -131,12 +169,17 @@ jobs:
           tag_name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
           name: ${{ env.NAME }}
-          body_path: Body.md
+          body_path: Release.md
+
+  # ==================================================
+  # 2. 编译内核 DEB
+  # ==================================================
 
   build-debs:
-    name: Build ${{ matrix.BRANCH }}
+    name: Build DEB ${{ matrix.BRANCH }}
     needs: prepare
     runs-on: ubuntu-22.04
+
     strategy:
       fail-fast: false
       matrix:
@@ -144,33 +187,51 @@ jobs:
           - current
 
     steps:
-      - name: Import env
-        run: |
-          echo "$(echo "${{ needs.prepare.outputs.env }}" | base64 -d)" >>$GITHUB_ENV
 
-      - name: Checkout
+      - name: Import environment
+        shell: bash
+        run: |
+          {
+            echo "TIME=${{ needs.prepare.outputs.time }}"
+            echo "TAG=${{ needs.prepare.outputs.tag }}"
+            echo "SCRIPT_SHA=${{ needs.prepare.outputs.script_sha }}"
+            echo "UBOOT_TAG=${{ needs.prepare.outputs.uboot_tag }}"
+            echo "ARMBIAN_SHA=${{ needs.prepare.outputs.armbian_sha }}"
+          } >> "$GITHUB_ENV"
+
+      - name: Checkout Armbian
         uses: actions/checkout@v5
         with:
           repository: ${{ env.ARMBIAN_REPO }}
           ref: ${{ env.ARMBIAN_SHA }}
 
-      - name: "Apply patch ${{ env.PATCHES }}"
-        if: ${{ env.PATCHES }}
+      - name: Apply Armbian patches
+        if: ${{ env.PATCHES != '' }}
+        shell: bash
         run: |
-          echo "::group::Download"
-          curl -L -O "https://github.com/armbian/build/pull/{${PATCHES}}.patch"
-          echo "::endgroup::"
+          set -Eeuo pipefail
 
-          for file in *.patch; do
-            echo "::group::Applying $file"
-            patch --batch -p1 -N <"$file"
-            echo "::endgroup::"
+          IFS=',' read -ra PATCH_LIST <<< "$PATCHES"
+
+          for id in "${PATCH_LIST[@]}"; do
+            id="$(echo "$id" | xargs)"
+
+            echo "Downloading patch ${id}"
+
+            curl -fL --retry 3 \
+              "https://github.com/armbian/build/pull/${id}.patch" \
+              -o "patch-${id}.patch"
+
+            patch --batch -p1 -N < "patch-${id}.patch"
           done
 
-      - name: Build
+      - name: Build kernel
+        shell: bash
         run: |
-          # Don't update remote cache
+          set -Eeuo pipefail
+
           export GITHUB_ACTIONS=false
+
           sudo --preserve-env \
             ./compile.sh kernel \
               ALLOW_ROOT=yes \
@@ -178,65 +239,78 @@ jobs:
               BRANCH=${{ matrix.BRANCH }} \
               EXPERT=yes \
               USE_CCACHE=no
-          sudo chown $(id -u):$(id -g) -R output/
 
-      - name: Upload artifacts
+          sudo chown "$(id -u):$(id -g)" -R output/
+
+      - name: Upload DEB artifacts
         uses: actions/upload-artifact@v7
         with:
           name: debs-${{ matrix.BRANCH }}
           path: output/debs/*
+          if-no-files-found: error
 
-      - name: Upload to release
+      - name: Upload DEB to release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ env.TAG }}
-          files: |
-            output/debs/*
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          files: output/debs/*
+
+  # ==================================================
+  # 3. 编译 OneCloud 镜像
+  # ==================================================
 
   build:
-    # name: Build ${{ matrix.RELEASE }}-${{ matrix.BRANCH }}-${{ matrix.TYPE == 'desktop' && matrix.DESKTOP_ENVIRONMENT || matrix.TYPE }}
     name: Build ${{ matrix.RELEASE }}-${{ matrix.BRANCH }}-${{ matrix.TYPE }}
-    needs: [ prepare, build-debs ]
+
+    needs:
+      - prepare
+      - build-debs
+
     runs-on: ubuntu-22.04
+
     strategy:
       fail-fast: false
       matrix:
         BRANCH:
           - current
+
         RELEASE:
-          # - focal # Ubuntu 20.04 LTS
-          # - jammy # Ubuntu 22.04 LTS
-          - noble # Ubuntu 24.04 LTS
-          # - oracular # Ubuntu 24.10
-          # - plucky # Ubuntu 25.04
-          # - buster # Debian 10
-          # - bullseye # Debian 11
-          # - bookworm # Debian 12
-          # - trixie # Debian 13
-          # - sid # Debian unstable
+          - noble
+
         TYPE:
           - minimal
-          # - cli
-          # - desktop
-        #include:
-        #  - TYPE: desktop
-        #    DESKTOP_ENVIRONMENT: xfce
-        #    DESKTOP_ENVIRONMENT_CONFIG_NAME: config_base
-        #    DESKTOP_APPGROUPS_SELECTED: ""
 
     steps:
-      - name: Import env
-        run: |
-          echo "$(echo "${{ needs.prepare.outputs.env }}" | base64 -d)" >>$GITHUB_ENV
 
-      - name: Checkout
+      # ----------------------------------------------
+      # 导入构建信息
+      # ----------------------------------------------
+
+      - name: Import environment
+        shell: bash
+        run: |
+          {
+            echo "TIME=${{ needs.prepare.outputs.time }}"
+            echo "TAG=${{ needs.prepare.outputs.tag }}"
+            echo "SCRIPT_SHA=${{ needs.prepare.outputs.script_sha }}"
+            echo "UBOOT_TAG=${{ needs.prepare.outputs.uboot_tag }}"
+            echo "ARMBIAN_SHA=${{ needs.prepare.outputs.armbian_sha }}"
+          } >> "$GITHUB_ENV"
+
+      # ----------------------------------------------
+      # 下载 Armbian 源码
+      # ----------------------------------------------
+
+      - name: Checkout Armbian
         uses: actions/checkout@v5
         with:
           repository: ${{ env.ARMBIAN_REPO }}
           ref: ${{ env.ARMBIAN_SHA }}
 
-      # 获取本仓库中的 userpatches 定制脚本和 overlay 文件。
-      # 使用 prepare 阶段记录的 SCRIPT_SHA，确保本次构建使用同一提交。
+      # ----------------------------------------------
+      # 下载自己的配置仓库
+      # ----------------------------------------------
+
       - name: Checkout custom configuration
         uses: actions/checkout@v5
         with:
@@ -244,38 +318,97 @@ jobs:
           ref: ${{ env.SCRIPT_SHA }}
           path: custom-config
 
-      # 将自定义文件合并到 Armbian 的 userpatches 目录。
+      # ----------------------------------------------
+      # 安装 userpatches
+      # ----------------------------------------------
+
       - name: Install custom image configuration
+        shell: bash
         run: |
-          test -f custom-config/userpatches/customize-image.sh
-          test -f custom-config/userpatches/overlay/etc/systemd/system/alist.service
+          set -Eeuo pipefail
+
+          echo "===== 自定义仓库文件结构 ====="
+
+          find custom-config -maxdepth 8 -type f -print
+
+          CUSTOM_DIR="custom-config/userpatches"
+
+          echo "===== 检查定制文件 ====="
+
+          if [[ ! -f "${CUSTOM_DIR}/customize-image.sh" ]]; then
+            echo "ERROR: 缺少 customize-image.sh"
+            exit 1
+          fi
+
+          if [[ ! -f "${CUSTOM_DIR}/overlay/etc/systemd/system/alist.service" ]]; then
+            echo "ERROR: 缺少 alist.service"
+            exit 1
+          fi
+
+          echo "===== 复制定制文件 ====="
+
           mkdir -p userpatches
-          cp -a custom-config/userpatches/. userpatches/
+
+          cp -a "${CUSTOM_DIR}/." userpatches/
+
           chmod +x userpatches/customize-image.sh
 
-      - name: "Apply patch ${{ env.PATCHES }}"
-        if: ${{ env.PATCHES }}
-        run: |
-          echo "::group::Download"
-          curl -L -O "https://github.com/armbian/build/pull/{${PATCHES}}.patch"
-          echo "::endgroup::"
+          echo "===== 检查复制结果 ====="
 
-          for file in *.patch; do
-            echo "::group::Applying $file"
-            patch --batch -p1 -N <"$file"
-            echo "::endgroup::"
+          test -f userpatches/customize-image.sh
+          test -f userpatches/overlay/etc/systemd/system/alist.service
+
+          echo "===== userpatches 文件列表 ====="
+
+          find userpatches -maxdepth 8 -type f -print
+
+          echo "Custom configuration installed successfully"
+
+      # ----------------------------------------------
+      # 应用 Armbian 补丁
+      # ----------------------------------------------
+
+      - name: Apply Armbian patches
+        if: ${{ env.PATCHES != '' }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          IFS=',' read -ra PATCH_LIST <<< "$PATCHES"
+
+          for id in "${PATCH_LIST[@]}"; do
+            id="$(echo "$id" | xargs)"
+
+            echo "Downloading patch ${id}"
+
+            curl -fL --retry 3 \
+              "https://github.com/armbian/build/pull/${id}.patch" \
+              -o "patch-${id}.patch"
+
+            patch --batch -p1 -N < "patch-${id}.patch"
           done
 
-      - name: Download debs
+      # ----------------------------------------------
+      # 下载内核 DEB
+      # ----------------------------------------------
+
+      - name: Download DEBs
         uses: actions/download-artifact@v7
         with:
           name: debs-${{ matrix.BRANCH }}
           path: output/debs/
 
-      - name: Build
+      # ----------------------------------------------
+      # 编译镜像
+      # ----------------------------------------------
+
+      - name: Build Armbian image
+        shell: bash
         run: |
-          # Don't update remote cache
+          set -Eeuo pipefail
+
           export GITHUB_ACTIONS=false
+
           sudo --preserve-env \
             ./compile.sh build \
               ALLOW_ROOT=yes \
@@ -283,85 +416,256 @@ jobs:
               BRANCH=${{ matrix.BRANCH }} \
               RELEASE=${{ matrix.RELEASE }} \
               KERNEL_CONFIGURE=no \
-              BUILD_MINIMAL=${{ matrix.TYPE == 'minimal' && 'yes' || 'no' }} \
-              BUILD_DESKTOP=${{ matrix.TYPE == 'desktop' && 'yes' || 'no' }} \
-              DESKTOP_ENVIRONMENT=${{ matrix.DESKTOP_ENVIRONMENT }} \
-              DESKTOP_ENVIRONMENT_CONFIG_NAME=${{ matrix.DESKTOP_ENVIRONMENT_CONFIG_NAME }} \
-              DESKTOP_APPGROUPS_SELECTED=${{ matrix.DESKTOP_APPGROUPS_SELECTED }} \
+              BUILD_MINIMAL=yes \
+              BUILD_DESKTOP=no \
               EXPERT=yes \
               SKIP_EXTERNAL_TOOLCHAINS=yes \
               CLEAN_LEVEL= \
               USE_CCACHE=no \
               COMPRESS_OUTPUTIMAGE=img
-          sudo chown $(id -u):$(id -g) -R output/
 
-      - name: Install Dependents
+          sudo chown "$(id -u):$(id -g)" -R output/
+
+      # ----------------------------------------------
+      # 安装烧录镜像工具
+      # ----------------------------------------------
+
+      - name: Install image tools
+        shell: bash
         run: |
-          sudo apt install img2simg
+          set -Eeuo pipefail
 
-          ver="v0.3.1"
-          curl -L -o ./AmlImg https://github.com/hzyitc/AmlImg/releases/download/$ver/AmlImg_${ver}_linux_amd64
+          sudo apt-get update
+
+          sudo apt-get install -y \
+            android-sdk-libsparse-utils \
+            curl \
+            xz-utils \
+            util-linux
+
+          echo "===== 检查 img2simg ====="
+          command -v img2simg
+
+          # AmlImg 是运行在 GitHub Ubuntu x86_64 Runner 上的工具
+          VER="v0.3.1"
+
+          curl -fL --retry 3 \
+            "https://github.com/hzyitc/AmlImg/releases/download/${VER}/AmlImg_${VER}_linux_amd64" \
+            -o ./AmlImg
+
           chmod +x ./AmlImg
 
-      - name: Download and unpack the latest u-boot
-        run: |
-          echo "::group::Download"
-          curl -L -o ./uboot.img https://github.com/${UBOOT_REPO}/releases/download/${UBOOT_TAG}/${UBOOT_BURNIMG}
-          echo "::endgroup::"
+          echo "AmlImg installed"
 
-          echo "::group::Unpack"
+      # ----------------------------------------------
+      # 下载 U-Boot
+      # ----------------------------------------------
+
+      - name: Download and unpack U-Boot
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          echo "===== 下载 U-Boot ====="
+
+          curl -fL --retry 3 \
+            "https://github.com/${UBOOT_REPO}/releases/download/${UBOOT_TAG}/${UBOOT_BURNIMG}" \
+            -o ./uboot.img
+
+          test -s ./uboot.img
+
+          echo "===== 解包 U-Boot ====="
+
+          mkdir -p burn
+
           ./AmlImg unpack ./uboot.img burn/
-          echo "::endgroup::"
+
+          echo "U-Boot unpack completed"
+
+      # ----------------------------------------------
+      # 提取 boot 和 rootfs 分区
+      # ----------------------------------------------
 
       - name: Extract boot and rootfs partitions
+        shell: bash
         run: |
-          diskimg=$(ls output/images/*.img)
-          loop=$(sudo losetup --find --show --partscan $diskimg)
-          sudo img2simg ${loop}p1 burn/boot.simg
-          sudo img2simg ${loop}p2 burn/rootfs.simg
-          sudo losetup -d $loop
-          sudo chown $(id -u):$(id -g) -R burn/
+          set -Eeuo pipefail
+
+          echo "===== 查找 Armbian 镜像 ====="
+
+          mapfile -t IMAGES < <(
+            find output/images \
+              -maxdepth 1 \
+              -type f \
+              -name '*.img' \
+              ! -name '*.burn.img' \
+              | sort
+          )
+
+          if [[ "${#IMAGES[@]}" -ne 1 ]]; then
+            echo "ERROR: 期望找到一个 Armbian img 文件"
+            printf '%s\n' "${IMAGES[@]}"
+            exit 1
+          fi
+
+          DISKIMG="${IMAGES[0]}"
+
+          echo "Image: ${DISKIMG}"
+
+          echo "===== 创建 loop 设备 ====="
+
+          LOOP="$(sudo losetup --find --show --partscan "$DISKIMG")"
+
+          cleanup_loop() {
+            sudo losetup -d "$LOOP" 2>/dev/null || true
+          }
+
+          trap cleanup_loop EXIT
+
+          sudo udevadm settle
+
+          echo "Loop: ${LOOP}"
+
+          if [[ ! -b "${LOOP}p1" ]]; then
+            echo "ERROR: 找不到 boot 分区 ${LOOP}p1"
+            exit 1
+          fi
+
+          if [[ ! -b "${LOOP}p2" ]]; then
+            echo "ERROR: 找不到 rootfs 分区 ${LOOP}p2"
+            exit 1
+          fi
+
+          echo "===== 转换 boot 分区 ====="
+
+          sudo img2simg "${LOOP}p1" burn/boot.simg
+
+          echo "===== 转换 rootfs 分区 ====="
+
+          sudo img2simg "${LOOP}p2" burn/rootfs.simg
+
+          sudo losetup -d "$LOOP"
+          trap - EXIT
+
+          sudo chown "$(id -u):$(id -g)" -R burn/
+
+          echo "Partition extraction completed"
+
+      # ----------------------------------------------
+      # 生成 OneCloud 烧录镜像
+      # ----------------------------------------------
 
       - name: Generate burn image
+        shell: bash
         run: |
-          echo -n "sha1sum $(sha1sum burn/boot.simg | awk '{print $1}')" >burn/boot.VERIFY
-          echo -n "sha1sum $(sha1sum burn/rootfs.simg | awk '{print $1}')" >burn/rootfs.VERIFY
+          set -Eeuo pipefail
 
-          cat <<EOF >>burn/commands.txt
+          echo "===== 生成校验文件 ====="
+
+          BOOT_SHA="$(sha1sum burn/boot.simg | awk '{print $1}')"
+          ROOTFS_SHA="$(sha1sum burn/rootfs.simg | awk '{print $1}')"
+
+          echo -n "sha1sum ${BOOT_SHA}" > burn/boot.VERIFY
+          echo -n "sha1sum ${ROOTFS_SHA}" > burn/rootfs.VERIFY
+
+          cat > burn/commands.txt <<'EOF'
           PARTITION:boot:sparse:boot.simg
           VERIFY:boot:normal:boot.VERIFY
           PARTITION:rootfs:sparse:rootfs.simg
           VERIFY:rootfs:normal:rootfs.VERIFY
           EOF
 
-          prefix=$(ls output/images/*.img | sed 's/\.img$//')
-          burnimg=${prefix}.burn.img
-          ./AmlImg pack $burnimg burn/
+          DISKIMG="$(find output/images -maxdepth 1 -type f -name '*.img' ! -name '*.burn.img' | head -n 1)"
+
+          PREFIX="${DISKIMG%.img}"
+          BURNIMG="${PREFIX}.burn.img"
+
+          echo "===== 打包烧录镜像 ====="
+
+          ./AmlImg pack "$BURNIMG" burn/
+
+          test -s "$BURNIMG"
+
+          echo "Burn image generated: ${BURNIMG}"
+
+      # ----------------------------------------------
+      # 压缩和校验镜像
+      # ----------------------------------------------
 
       - name: Hash and compress images
+        shell: bash
         run: |
+          set -Eeuo pipefail
+
+          : > sha256sum
+
+          echo "===== 压缩 Armbian 镜像 ====="
+
           for f in output/images/*.img; do
-            sha256sum "$f" | tee -a sha256sum
+            [[ -f "$f" ]] || continue
+
             xz --threads=0 --compress "$f"
+
+            sha256sum "${f}.xz" >> sha256sum
           done
 
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v6
+          echo "===== 校验烧录镜像 ====="
+
+          for f in ./*.burn.img; do
+            [[ -f "$f" ]] || continue
+
+            sha256sum "$f" >> sha256sum
+          done
+
+          cat sha256sum
+
+      # ----------------------------------------------
+      # 上传构建产物
+      # ----------------------------------------------
+
+      - name: Upload image artifacts
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.RELEASE }}-${{ matrix.BRANCH }}-${{ matrix.TYPE == 'desktop' && matrix.DESKTOP_ENVIRONMENT || matrix.TYPE }}
-          path: output/images/*
+          name: ${{ matrix.RELEASE }}-${{ matrix.BRANCH }}-${{ matrix.TYPE }}
+          path: |
+            output/images/*.img.xz
+            *.burn.img
+            sha256sum
+          if-no-files-found: error
 
-      - name: Generate release informations
+      # ----------------------------------------------
+      # 生成 Release 校验信息
+      # ----------------------------------------------
+
+      - name: Generate release information
+        shell: bash
         run: |
-          cat <<EOF | sed -E 's/^  //' | tee Release.md
-            $(cat sha256sum | awk '{printf "%s: `%s`\n", $2, $1}')
-          EOF
+          set -Eeuo pipefail
 
-      - name: Upload to release
+          {
+            echo
+            echo "## SHA256"
+            echo
+
+            while read -r hash file; do
+              echo "- \`${file}\`: \`${hash}\`"
+            done < sha256sum
+
+          } > Release.md
+
+          cat Release.md
+
+      # ----------------------------------------------
+      # 发布镜像
+      # ----------------------------------------------
+
+      - name: Upload images to release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ env.TAG }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
           append_body: true
           body_path: Release.md
           files: |
-            output/images/*
+            output/images/*.img.xz
+            *.burn.img
+            sha256sum
