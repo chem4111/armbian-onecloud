@@ -564,7 +564,7 @@ jobs:
 
           echo "===== 生成校验文件 ====="
 
-          echo -n "sha1sum $(sha1sum burn/boot.simg | awk '{print $1}')" > burn/boot.VERIFY
+          echo -n "sha1sum $(sha1sum burn/boot.simg |  '{print $1}')" > burn/boot.VERIFY
           echo -n "sha1sum $(sha1sum burn/rootfs.simg | awk '{print $1}')" > burn/rootfs.VERIFY
 
           echo "===== 检查并清理旧分区记录 ====="
@@ -578,12 +578,7 @@ jobs:
           cat burn/commands.txt
 
           # 删除原有 boot/rootfs 分区及其校验记录，避免重复
-          awk -F: '
-            !(
-              ($1 == "PARTITION" || $1 == "VERIFY") &&
-              ($2 == "boot" || $2 == "rootfs")
-            )
-          ' burn/commands.txt > burn/commands.txt.tmp
+          awk -F: '!(($1=="PARTITION" || $1=="VERIFY") && ($2=="boot" || $2=="rootfs"))' burn/commands.txt > burn/commands.txt.tmp
 
           mv burn/commands.txt.tmp burn/commands.txt
 
