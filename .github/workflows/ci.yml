@@ -326,46 +326,43 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          echo "===== 查找定制脚本 ====="
+          echo "===== 检查定制脚本 ====="
 
-          CUSTOM_SCRIPT="$(find custom-config \
-            -type f \
-            -name customize-image.sh \
-            -print -quit)"
+          CUSTOM_DIR="custom-config/userpatches"
+          CUSTOM_SCRIPT="$CUSTOM_DIR/customize-image.sh"
 
-          if [[ -z "$CUSTOM_SCRIPT" ]]; then
+          if [[ ! -f "$CUSTOM_SCRIPT" ]]; then
             echo "ERROR: 找不到 customize-image.sh"
             exit 1
           fi
 
-          CUSTOM_DIR="$(dirname "$CUSTOM_SCRIPT")"
-
-          echo "定制脚本：$CUSTOM_SCRIPT"
-          echo "定制目录：$CUSTOM_DIR"
-
           echo "===== 检查 Alist 服务文件 ====="
 
-          SERVICE_SRC="$CUSTOM_DIR/overlay/etc/systemd/system/alist.service"
+          SERVICE_SRC="$CUSTOM_DIR/userpatches/overlay/etc/systemd/system/alist.service"
 
           if [[ ! -f "$SERVICE_SRC" ]]; then
             echo "ERROR: 找不到 alist.service"
-            echo "预期路径：$SERVICE_SRC"
-            find custom-config -type f -print
+            find custom-config -type f -name "alist.service" -print
             exit 1
           fi
 
-          echo "===== 安装 userpatches ====="
+          echo "===== 安装定制脚本 ====="
 
           mkdir -p userpatches
-          cp -a "$CUSTOM_DIR/." userpatches/
+          cp "$CUSTOM_SCRIPT" userpatches/customize-image.sh
           chmod +x userpatches/customize-image.sh
+
+          echo "===== 安装 Overlay 文件 ====="
+
+          mkdir -p userpatches/overlay
+          cp -a "$CUSTOM_DIR/userpatches/overlay/." userpatches/overlay/
 
           echo "===== 最终检查 ====="
 
           test -f userpatches/customize-image.sh
           test -f userpatches/overlay/etc/systemd/system/alist.service
 
-          find userpatches -maxdepth 8 -type f -print
+          find userpatches -type f -print
 
           echo "Custom configuration installed successfully"
       # ----------------------------------------------
