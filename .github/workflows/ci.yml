@@ -321,49 +321,53 @@ jobs:
       # ----------------------------------------------
       # 安装 userpatches
       # ----------------------------------------------
-
       - name: Install custom image configuration
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          echo "===== 自定义仓库文件结构 ====="
+          echo "===== 查找定制脚本 ====="
 
-          find custom-config -maxdepth 8 -type f -print
+          CUSTOM_SCRIPT="$(find custom-config \
+            -type f \
+            -name customize-image.sh \
+            -print -quit)"
 
-          CUSTOM_DIR="custom-config/userpatches"
-
-          echo "===== 检查定制文件 ====="
-
-          if [[ ! -f "${CUSTOM_DIR}/customize-image.sh" ]]; then
-            echo "ERROR: 缺少 customize-image.sh"
+          if [[ -z "$CUSTOM_SCRIPT" ]]; then
+            echo "ERROR: 找不到 customize-image.sh"
             exit 1
           fi
 
-          if [[ ! -f "${CUSTOM_DIR}/overlay/etc/systemd/system/alist.service" ]]; then
-            echo "ERROR: 缺少 alist.service"
+          CUSTOM_DIR="$(dirname "$CUSTOM_SCRIPT")"
+
+          echo "定制脚本：$CUSTOM_SCRIPT"
+          echo "定制目录：$CUSTOM_DIR"
+
+          echo "===== 检查 Alist 服务文件 ====="
+
+          SERVICE_SRC="$CUSTOM_DIR/overlay/etc/systemd/system/alist.service"
+
+          if [[ ! -f "$SERVICE_SRC" ]]; then
+            echo "ERROR: 找不到 alist.service"
+            echo "预期路径：$SERVICE_SRC"
+            find custom-config -type f -print
             exit 1
           fi
 
-          echo "===== 复制定制文件 ====="
+          echo "===== 安装 userpatches ====="
 
           mkdir -p userpatches
-
-          cp -a "${CUSTOM_DIR}/." userpatches/
-
+          cp -a "$CUSTOM_DIR/." userpatches/
           chmod +x userpatches/customize-image.sh
 
-          echo "===== 检查复制结果 ====="
+          echo "===== 最终检查 ====="
 
           test -f userpatches/customize-image.sh
           test -f userpatches/overlay/etc/systemd/system/alist.service
 
-          echo "===== userpatches 文件列表 ====="
-
           find userpatches -maxdepth 8 -type f -print
 
           echo "Custom configuration installed successfully"
-
       # ----------------------------------------------
       # 应用 Armbian 补丁
       # ----------------------------------------------
