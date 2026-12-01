@@ -287,14 +287,12 @@ unset PASS1 PASS2
 
 echo
 echo "OneCloud 首次初始化完成！"
+rm -f /root/provisioning.sh
 EOF
 
 chmod 700 /root/provisioning.sh
 
 log "首次启动 AList 密码初始化脚本配置完成"
-
-
-
 
 apt-get clean
 rm -rf /var/lib/apt/lists/*
