@@ -563,9 +563,31 @@ jobs:
           set -Eeuo pipefail
 
           echo "===== 生成校验文件 ====="
-
-          echo -n "sha1sum $(sha1sum burn/boot.simg |  '{print $1}')" > burn/boot.VERIFY
-          echo -n "sha1sum $(sha1sum burn/rootfs.simg | awk '{print $1}')" > burn/rootfs.VERIFY
+          
+          BOOT_SHA1="$(sha1sum burn/boot.simg | awk '{print $1}')"
+          ROOTFS_SHA1="$(sha1sum burn/rootfs.simg | awk '{print $1}')"
+          
+          # 检查 SHA1 格式（必须为40位十六进制）
+          if [[ ! "$BOOT_SHA1" =~ ^[a-fA-F0-9]{40}$ ]]; then
+              echo "ERROR: boot SHA1 格式错误：$BOOT_SHA1"
+              exit 1
+          fi
+          
+          if [[ ! "$ROOTFS_SHA1" =~ ^[a-fA-F0-9]{40}$ ]]; then
+              echo "ERROR: rootfs SHA1 格式错误：$ROOTFS_SHA1"
+              exit 1
+          fi
+          
+          printf 'sha1sum %s' "$BOOT_SHA1" > burn/boot.VERIFY
+          printf 'sha1sum %s' "$ROOTFS_SHA1" > burn/rootfs.VERIFY
+          
+          echo "===== boot.VERIFY ====="
+          cat burn/boot.VERIFY
+          echo
+          
+          echo "===== rootfs.VERIFY ====="
+          cat burn/rootfs.VERIFY
+          echo
 
           echo "===== 检查并清理旧分区记录 ====="
 
