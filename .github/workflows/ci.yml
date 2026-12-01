@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - readme
+      - Auto
     paths:
       - .github/workflows/ci.yml
 
@@ -234,6 +234,24 @@ jobs:
         with:
           repository: ${{ env.ARMBIAN_REPO }}
           ref: ${{ env.ARMBIAN_SHA }}
+
+      # 获取本仓库中的 userpatches 定制脚本和 overlay 文件。
+      # 使用 prepare 阶段记录的 SCRIPT_SHA，确保本次构建使用同一提交。
+      - name: Checkout custom configuration
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ env.SCRIPT_REPO }}
+          ref: ${{ env.SCRIPT_SHA }}
+          path: custom-config
+
+      # 将自定义文件合并到 Armbian 的 userpatches 目录。
+      - name: Install custom image configuration
+        run: |
+          test -f custom-config/userpatches/customize-image.sh
+          test -f custom-config/userpatches/overlay/etc/systemd/system/alist.service
+          mkdir -p userpatches
+          cp -a custom-config/userpatches/. userpatches/
+          chmod +x userpatches/customize-image.sh
 
       - name: "Apply patch ${{ env.PATCHES }}"
         if: ${{ env.PATCHES }}
