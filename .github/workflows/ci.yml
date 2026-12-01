@@ -556,6 +556,7 @@ jobs:
       # 生成 OneCloud 烧录镜像
       # ----------------------------------------------
 
+
       - name: Generate burn image
         shell: bash
         run: |
@@ -563,31 +564,63 @@ jobs:
 
           echo "===== 生成校验文件 ====="
 
-          BOOT_SHA="$(sha1sum burn/boot.simg | awk '{print $1}')"
-          ROOTFS_SHA="$(sha1sum burn/rootfs.simg | awk '{print $1}')"
+          echo -n "sha1sum $(sha1sum burn/boot.simg | awk '{print $1}')" > burn/boot.VERIFY
+          echo -n "sha1sum $(sha1sum burn/rootfs.simg | awk '{print $1}')" > burn/rootfs.VERIFY
 
-          echo -n "sha1sum ${BOOT_SHA}" > burn/boot.VERIFY
-          echo -n "sha1sum ${ROOTFS_SHA}" > burn/rootfs.VERIFY
+          echo "===== 检查并清理旧分区记录 ====="
 
-          cat > burn/commands.txt <<'EOF'
+          if [[ ! -f burn/commands.txt ]]; then
+            echo "ERROR: U-Boot 解包后没有 commands.txt"
+            exit 1
+          fi
+
+          echo "原始 commands.txt："
+          cat burn/commands.txt
+
+          # 删除原有 boot/rootfs 分区及其校验记录，避免重复
+          awk -F: '
+            !(
+              ($1 == "PARTITION" || $1 == "VERIFY") &&
+              ($2 == "boot" || $2 == "rootfs")
+            )
+          ' burn/commands.txt > burn/commands.txt.tmp
+
+          mv burn/commands.txt.tmp burn/commands.txt
+
+          echo "===== 添加新的 boot/rootfs 分区 ====="
+
+          cat <<EOF >> burn/commands.txt
           PARTITION:boot:sparse:boot.simg
           VERIFY:boot:normal:boot.VERIFY
           PARTITION:rootfs:sparse:rootfs.simg
           VERIFY:rootfs:normal:rootfs.VERIFY
           EOF
 
-          DISKIMG="$(find output/images -maxdepth 1 -type f -name '*.img' ! -name '*.burn.img' | head -n 1)"
+          echo "===== 最终 commands.txt ====="
+          cat burn/commands.txt
 
-          PREFIX="${DISKIMG%.img}"
-          BURNIMG="${PREFIX}.burn.img"
+          echo "===== 检查重复分区 ====="
 
-          echo "===== 打包烧录镜像 ====="
+          for part in boot rootfs; do
+            count=$(grep -c "^PARTITION:${part}:" burn/commands.txt || true)
+            if [[ "$count" -ne 1 ]]; then
+              echo "ERROR: ${part} 分区记录数量异常：$count"
+              exit 1
+            fi
+          done
 
-          ./AmlImg pack "$BURNIMG" burn/
+          echo "===== 打包 burn.img ====="
 
-          test -s "$BURNIMG"
+          prefix=$(ls output/images/*.img | head -n 1 | sed 's/\.img$//')
+          burnimg="${prefix}.burn.img"
 
-          echo "Burn image generated: ${BURNIMG}"
+          ./AmlImg pack "$burnimg" burn/
+
+          test -s "$burnimg"
+
+          echo "生成成功：$burnimg"
+          ls -lh "$burnimg"
+
 
       # ----------------------------------------------
       # 压缩和校验镜像
