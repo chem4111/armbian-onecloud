@@ -26,6 +26,7 @@ PACKAGES=(
     ca-certificates
     tar
     python3
+    file
 )
 
 log "更新目标 rootfs 的 APT 软件包索引"
