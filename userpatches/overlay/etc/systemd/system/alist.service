@@ -1,1 +1,19 @@
+[Unit]
+Description=AList file list and WebDAV service
+Wants=network-online.target
+After=network-online.target
 
+[Service]
+Type=simple
+User=alist
+Group=alist
+WorkingDirectory=/var/lib/alist
+StateDirectory=alist
+StateDirectoryMode=0750
+ExecStart=/usr/local/bin/alist server
+Restart=on-failure
+RestartSec=5s
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
