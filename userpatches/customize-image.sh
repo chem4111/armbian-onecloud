@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 # Armbian 镜像定制钩子：在目标 rootfs 的 chroot 环境中执行。
 # 当前版本仅安装 AList，不集成 Dashboard，不安装其他开发环境。
@@ -295,10 +294,7 @@ chmod 700 /root/provisioning.sh
 
 log "首次启动 AList 密码初始化脚本配置完成"
 
-apt-get clean
-rm -rf /var/lib/apt/lists/*
 
-log "AList 安装完成"
 # --------------------------------------------------
 # OneCloud Dashboard
 # --------------------------------------------------
@@ -306,53 +302,97 @@ log "AList 安装完成"
 log "安装 OneCloud Dashboard"
 
 DASHBOARD_SRC="/tmp/overlay/opt/onecloud-dashboard"
+DASHBOARD_DST="/opt/onecloud-dashboard"
+DASHBOARD_SERVICE="/tmp/overlay/etc/systemd/system/onecloud-dashboard.service"
 
+# 检查源目录
 if [[ ! -d "$DASHBOARD_SRC" ]]; then
-    log "错误：缺少 Dashboard 文件"
+    log "错误：缺少 Dashboard 文件目录"
     exit 1
 fi
 
-install -d -m 0755 /opt/onecloud-dashboard
-
-cp -a "$DASHBOARD_SRC/." /opt/onecloud-dashboard/
-
-# 创建 Dashboard 专用用户
-
-if ! id dashboard >/dev/null 2>&1; then
-    useradd --system \
-        --home-dir /opt/onecloud-dashboard \
-        --shell /usr/sbin/nologin \
-        dashboard
-fi
-
-chown -R root:root /opt/onecloud-dashboard
-
-find /opt/onecloud-dashboard \
-    -type d -exec chmod 755 {} \;
-
-find /opt/onecloud-dashboard \
-    -type f -exec chmod 644 {} \;
-
-# 安装 Dashboard 服务
-
-DASHBOARD_SERVICE="/tmp/overlay/etc/systemd/system/onecloud-dashboard.service"
-
+# 检查服务文件
 if [[ ! -f "$DASHBOARD_SERVICE" ]]; then
     log "错误：缺少 onecloud-dashboard.service"
     exit 1
 fi
 
+# 安装 Dashboard 文件
+install -d -m 0755 "$DASHBOARD_DST"
+cp -a "$DASHBOARD_SRC/." "$DASHBOARD_DST/"
+
+# 检查必要文件
+for file in \
+    server.py \
+    monitor.py \
+    config.json \
+    www/index.html \
+    www/css/style.css \
+    www/js/app.js \
+    www/icons/logo.svg
+do
+    if [[ ! -f "$DASHBOARD_DST/$file" ]]; then
+        log "错误：Dashboard 缺少文件 $file"
+        exit 1
+    fi
+done
+
+# 创建 Dashboard 专用用户
+if ! id dashboard >/dev/null 2>&1; then
+    useradd --system \
+        --home-dir "$DASHBOARD_DST" \
+        --no-create-home \
+        --shell /usr/sbin/nologin \
+        dashboard
+fi
+
+# 设置只读程序文件权限
+chown -R root:root "$DASHBOARD_DST"
+
+find "$DASHBOARD_DST" \
+    -type d -exec chmod 0755 {} \;
+
+find "$DASHBOARD_DST" \
+    -type f -exec chmod 0644 {} \;
+
+# 检查 Python3
+if ! command -v python3 >/dev/null 2>&1; then
+    log "错误：未找到 Python3"
+    exit 1
+fi
+
+if ! python3 -c "import http.server, json, os, subprocess, threading"; then
+    log "错误：Python3 标准库环境异常"
+    exit 1
+fi
+
+# 安装 systemd 服务
 install -D -m 0644 \
     "$DASHBOARD_SERVICE" \
     /etc/systemd/system/onecloud-dashboard.service
 
+# 检查 systemd 服务文件
+systemd-analyze verify \
+    /etc/systemd/system/onecloud-dashboard.service
+
+# 设置开机启动
 systemctl enable onecloud-dashboard.service
 
-# Python 检查
+# 记录 Dashboard 安装信息
+{
+    echo "DASHBOARD_VERSION=1.0.0"
+    echo "DASHBOARD_PORT=80"
+    echo "DASHBOARD_PATH=/opt/onecloud-dashboard"
+} >> /etc/onecloud/preinstalled-software
 
-if ! python3 -c "import http.server, json, os, subprocess"; then
-    log "错误：Python3 环境异常"
-    exit 1
-fi
-
+log "Dashboard Python3：$(python3 --version)"
+log "Dashboard 安装路径：$DASHBOARD_DST"
+log "Dashboard 服务：$(systemctl is-enabled onecloud-dashboard.service)"
 log "Dashboard 安装完成"
+
+#清理安装
+apt-get clean
+rm -rf /var/lib/apt/lists/*
+
+log "Alist&面板安装完成"
+
