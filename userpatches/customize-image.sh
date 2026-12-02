@@ -2,6 +2,7 @@
 # Armbian 镜像定制钩子：在目标 rootfs 的 chroot 环境中执行。
 # 当前版本仅安装 AList，不集成 Dashboard，不安装其他开发环境。
 
+echo "[ONECLOUD] customize-image.sh STARTED"
 set -Eeuo pipefail
 
 log() {
@@ -395,4 +396,4 @@ apt-get clean
 rm -rf /var/lib/apt/lists/*
 
 log "Alist&面板安装完成"
-
+echo "[ONECLOUD] customize-image.sh FINISHED"
