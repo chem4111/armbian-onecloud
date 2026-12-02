@@ -1,9 +1,9 @@
+
 #!/usr/bin/env python3
 
 import os
 import time
 import socket
-import shutil
 import platform
 import subprocess
 from datetime import datetime
@@ -14,6 +14,10 @@ _previous_cpu = None
 _previous_net = None
 _previous_time = None
 
+
+# ==========================================
+# 基础工具
+# ==========================================
 
 def read_file(path, default=""):
     try:
@@ -34,6 +38,10 @@ def command(cmd):
     except Exception:
         return ""
 
+
+# ==========================================
+# CPU 信息
+# ==========================================
 
 def get_cpu_usage():
     global _previous_cpu
@@ -58,7 +66,10 @@ def get_cpu_usage():
         if total_delta <= 0:
             return 0
 
-        return round((1 - idle_delta / total_delta) * 100, 1)
+        return round(
+            (1 - idle_delta / total_delta) * 100,
+            1
+        )
 
     except Exception:
         return 0
@@ -67,14 +78,20 @@ def get_cpu_usage():
 def get_cpu_frequency():
     frequencies = []
 
-    for path in sorted(
-        [
-            f"/sys/devices/system/cpu/{cpu}/cpufreq/scaling_cur_freq"
-            for cpu in os.listdir("/sys/devices/system/cpu")
-            if cpu.startswith("cpu")
-            and cpu[3:].isdigit()
-        ]
-    ):
+    try:
+        cpus = os.listdir("/sys/devices/system/cpu")
+    except Exception:
+        cpus = []
+
+    for cpu in sorted(cpus):
+        if not cpu.startswith("cpu") or not cpu[3:].isdigit():
+            continue
+
+        path = (
+            f"/sys/devices/system/cpu/"
+            f"{cpu}/cpufreq/scaling_cur_freq"
+        )
+
         value = read_file(path)
 
         if value.isdigit():
@@ -97,48 +114,85 @@ def get_cpu_info():
 
                 key, value = line.split(":", 1)
 
-                if key.strip() in ("model name", "Hardware", "Processor"):
+                if key.strip() in (
+                    "model name",
+                    "Hardware",
+                    "Processor"
+                ):
                     info["model"] = value.strip()
                     break
+
     except Exception:
         pass
 
-    return info.get("model", platform.processor() or "ARM Processor")
+    return info.get(
+        "model",
+        platform.processor() or "ARM Processor"
+    )
 
+
+# ==========================================
+# 内存信息
+# ==========================================
 
 def get_memory():
     data = {}
 
-    with open("/proc/meminfo", "r") as f:
-        for line in f:
-            parts = line.split()
+    try:
+        with open("/proc/meminfo", "r") as f:
+            for line in f:
+                parts = line.split()
 
-            if len(parts) >= 2:
-                data[parts[0].rstrip(":")] = int(parts[1])
+                if len(parts) >= 2:
+                    data[parts[0].rstrip(":")] = int(parts[1])
+
+    except Exception:
+        pass
 
     total = data.get("MemTotal", 0)
-    available = data.get("MemAvailable", data.get("MemFree", 0))
+    available = data.get(
+        "MemAvailable",
+        data.get("MemFree", 0)
+    )
+
     used = total - available
 
     swap_total = data.get("SwapTotal", 0)
     swap_free = data.get("SwapFree", 0)
 
+    swap_used = swap_total - swap_free
+
     return {
         "total": round(total / 1024, 1),
         "used": round(used / 1024, 1),
         "available": round(available / 1024, 1),
-        "percent": round(used / total * 100, 1) if total else 0,
+
+        "percent": round(
+            used / total * 100,
+            1
+        ) if total else 0,
+
         "swap_total": round(swap_total / 1024, 1),
-        "swap_used": round((swap_total - swap_free) / 1024, 1),
+        "swap_used": round(swap_used / 1024, 1),
+
         "swap_percent": round(
-            (swap_total - swap_free) / swap_total * 100,
+            swap_used / swap_total * 100,
             1
         ) if swap_total else 0
     }
 
 
+# ==========================================
+# CPU 温度
+# ==========================================
+
 def get_temperature():
-    for zone in sorted(os.listdir("/sys/class/thermal")):
+    try:
+        zones = sorted(os.listdir("/sys/class/thermal"))
+    except Exception:
+        zones = []
+
+    for zone in zones:
         if not zone.startswith("thermal_zone"):
             continue
 
@@ -159,6 +213,10 @@ def get_temperature():
     }
 
 
+# ==========================================
+# 系统负载
+# ==========================================
+
 def get_load():
     try:
         values = read_file("/proc/loadavg").split()
@@ -168,6 +226,7 @@ def get_load():
             "5": values[1],
             "15": values[2]
         }
+
     except Exception:
         return {
             "1": "0",
@@ -176,9 +235,15 @@ def get_load():
         }
 
 
+# ==========================================
+# 系统运行时间
+# ==========================================
+
 def get_uptime():
     try:
-        seconds = float(read_file("/proc/uptime").split()[0])
+        seconds = float(
+            read_file("/proc/uptime").split()[0]
+        )
 
         days = int(seconds // 86400)
         hours = int(seconds % 86400 // 3600)
@@ -195,6 +260,10 @@ def get_uptime():
     except Exception:
         return "未知"
 
+
+# ==========================================
+# 网络信息
+# ==========================================
 
 def get_network():
     global _previous_net, _previous_time
@@ -225,24 +294,26 @@ def get_network():
 
     if _previous_net is not None:
         old_rx, old_tx = _previous_net
+
         delta_time = now - _previous_time
 
-        if delta_time > 0 and rx >= old_rx and tx >= old_tx:
+        if (
+            delta_time > 0
+            and rx >= old_rx
+            and tx >= old_tx
+        ):
             rx_speed = (rx - old_rx) / delta_time
             tx_speed = (tx - old_tx) / delta_time
 
     _previous_net = (rx, tx)
     _previous_time = now
 
-    ip = ""
-
-    try:
-        ip = command([
-            "bash", "-c",
-            "ip -4 -o addr show eth0 | awk '{print $4}' | cut -d/ -f1"
-        ])
-    except Exception:
-        pass
+    ip = command([
+        "bash",
+        "-c",
+        "ip -4 -o addr show eth0 | "
+        "awk '{print $4}' | cut -d/ -f1"
+    ])
 
     return {
         "interface": "eth0",
@@ -254,6 +325,10 @@ def get_network():
         "connected": bool(ip)
     }
 
+
+# ==========================================
+# 磁盘信息
+# ==========================================
 
 def get_disks():
     disks = []
@@ -269,10 +344,15 @@ def get_disks():
 
             filesystem = parts[0]
             fs_type = parts[1]
-            total = int(parts[2])
-            used = int(parts[3])
-            available = int(parts[4])
-            percent = int(parts[5].rstrip("%"))
+
+            try:
+                total = int(parts[2])
+                used = int(parts[3])
+                available = int(parts[4])
+                percent = int(parts[5].rstrip("%"))
+            except (ValueError, IndexError):
+                continue
+
             mount = parts[6]
 
             if filesystem.startswith("tmpfs"):
@@ -284,7 +364,10 @@ def get_disks():
                 "mount": mount,
                 "total": round(total / 1024 / 1024, 2),
                 "used": round(used / 1024 / 1024, 2),
-                "available": round(available / 1024 / 1024, 2),
+                "available": round(
+                    available / 1024 / 1024,
+                    2
+                ),
                 "percent": percent
             })
 
@@ -294,8 +377,16 @@ def get_disks():
     return disks
 
 
+# ==========================================
+# systemd 服务状态
+# ==========================================
+
 def service_status(name):
-    result = command(["systemctl", "is-active", name])
+    result = command([
+        "systemctl",
+        "is-active",
+        name
+    ])
 
     return {
         "name": name,
@@ -304,42 +395,116 @@ def service_status(name):
     }
 
 
+def get_services():
+    """
+    统一获取服务状态。
+
+    每个服务只查询一次 systemd，
+    同时提供给顶部状态栏和下方服务列表。
+    """
+
+    service_names = [
+        "alist",
+        "onecloud-dashboard",
+        "ssh",
+        "filebrowser"
+    ]
+
+    services = {
+        name: service_status(name)
+        for name in service_names
+    }
+
+    # 下方服务列表
+    services_list = list(services.values())
+
+    # 顶部状态栏
+    header_status = {
+        "ssh": services["ssh"]["running"],
+        "alist": services["alist"]["running"],
+        "filebrowser": services["filebrowser"]["running"]
+    }
+
+    return services_list, header_status
+
+
+# ==========================================
+# 系统信息
+# ==========================================
+
 def get_system():
     return {
         "hostname": socket.gethostname(),
+
         "os": "Ubuntu",
-        "distribution": command(["lsb_release", "-ds"]),
+
+        "distribution": command([
+            "lsb_release",
+            "-ds"
+        ]),
+
         "kernel": platform.release(),
+
         "architecture": platform.machine(),
-        "time": datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S"),
+
+        "time": datetime.now().astimezone().strftime(
+            "%Y-%m-%d %H:%M:%S"
+        ),
+
         "uptime": get_uptime()
     }
 
 
+# ==========================================
+# 汇总监控数据
+# ==========================================
+
 def collect():
+
+    # 统一获取服务状态
+    services, header_status = get_services()
+
     return {
         "timestamp": time.time(),
+
         "cpu": {
             "usage": get_cpu_usage(),
             "frequency": get_cpu_frequency(),
             "cores": os.cpu_count() or 1,
             "model": get_cpu_info()
         },
+
         "memory": get_memory(),
+
         "temperature": get_temperature(),
+
         "load": get_load(),
+
         "network": get_network(),
+
         "disks": get_disks(),
+
         "system": get_system(),
-        "services": [
-            service_status("alist"),
-            service_status("onecloud-dashboard"),
-            service_status("ssh")
-        ]
+
+        # 下方服务状态列表
+        "services": services,
+
+        # 顶部 SSH、AList、File Browser 状态
+        "service_status": header_status
     }
 
+
+# ==========================================
+# 独立运行测试
+# ==========================================
 
 if __name__ == "__main__":
     import json
 
-    print(json.dumps(collect(), indent=2, ensure_ascii=False))
+    print(
+        json.dumps(
+            collect(),
+            indent=2,
+            ensure_ascii=False
+        )
+    )
