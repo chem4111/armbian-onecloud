@@ -1,0 +1,37 @@
+[Unit]
+Description=File Browser Web File Manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+
+User=filebrowser
+Group=filebrowser
+
+WorkingDirectory=/var/lib/filebrowser
+
+ExecStart=/usr/local/bin/filebrowser \
+    --address 0.0.0.0 \
+    --port 8081 \
+    --root /mnt \
+    --database /var/lib/filebrowser/filebrowser.db \
+    --disableExec
+
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+ReadWritePaths=/var/lib/filebrowser
+ReadWritePaths=/mnt
+
+[Install]
+WantedBy=multi-user.target
