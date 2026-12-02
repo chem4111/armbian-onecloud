@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OneCloud 设备管理中心</title>
+
+<link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+<div class="app">
+
+<header class="header">
+
+    <div class="brand">
+
+        <div class="logo">
+            <svg viewBox="0 0 24 24">
+                <path d="M4 7.5L12 3l8 4.5v9L12 21l-8-4.5z"
+                      fill="none"
+                      stroke="white"
+                      stroke-width="1.8"/>
+                <path d="M8 10l4-2.2 4 2.2v4l-4 2.2L8 14z"
+                      fill="white"/>
+            </svg>
+        </div>
+
+        <div>
+            <h1>OneCloud</h1>
+            <p>设备管理中心</p>
+        </div>
+
+    </div>
+
+    <div class="header-right">
+
+        <div class="online">
+            <span class="online-dot"></span>
+            <span>设备在线</span>
+        </div>
+
+        <button id="themeBtn" class="icon-btn">◐</button>
+        <button class="icon-btn">⚙</button>
+
+    </div>
+
+</header>
+
+
+<!-- 上方系统概览 -->
+
+<section class="top-grid">
+
+    <!-- 硬件配置 -->
+
+    <div class="card hardware">
+
+        <div class="card-title">
+            <span class="title-icon">▣</span>
+            <span>设备信息</span>
+        </div>
+
+        <div class="hardware-grid">
+
+            <div class="info-item">
+                <label>处理器</label>
+                <strong id="cpuModel">--</strong>
+            </div>
+
+            <div class="info-item">
+                <label>CPU 核心</label>
+                <strong id="cpuCores">--</strong>
+            </div>
+
+            <div class="info-item">
+                <label>当前频率</label>
+                <strong id="cpuFreq">--</strong>
+            </div>
+
+            <div class="info-item">
+                <label>内存容量</label>
+                <strong id="memTotal">--</strong>
+            </div>
+
+            <div class="info-item">
+                <label>Swap</label>
+                <strong id="swapTotal">--</strong>
+            </div>
+
+            <div class="info-item">
+                <label>系统架构</label>
+                <strong id="architecture">--</strong>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- 运行状态 -->
+
+    <div class="card runtime">
+
+        <div class="card-title">
+            <span class="title-icon">◉</span>
+            <span>运行信息</span>
+        </div>
+
+        <div class="runtime-grid">
+
+            <div class="metric">
+                <label>CPU 使用率</label>
+                <strong id="cpuUsage">0%</strong>
+                <div class="progress">
+                    <div id="cpuBar"></div>
+                </div>
+            </div>
+
+            <div class="metric">
+                <label>内存使用</label>
+                <strong id="memUsage">0%</strong>
+                <div class="progress">
+                    <div id="memBar"></div>
+                </div>
+            </div>
+
+            <div class="metric">
+                <label>SoC 温度</label>
+                <strong id="temperature">-- °C</strong>
+            </div>
+
+            <div class="metric">
+                <label>系统负载</label>
+                <strong id="load">--</strong>
+            </div>
+
+            <div class="metric">
+                <label>运行时间</label>
+                <strong id="uptime">--</strong>
+            </div>
+
+            <div class="metric">
+                <label>CPU 频率</label>
+                <strong id="frequency">--</strong>
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- 应用服务 -->
+
+<section class="card applications">
+
+    <div class="card-title">
+        <span class="title-icon">▦</span>
+        <span>应用服务</span>
+        <span class="subtitle">已安装应用</span>
+    </div>
+
+    <div id="apps" class="apps-grid"></div>
+
+</section>
+
+
+<!-- 下方信息模块 -->
+
+<section class="bottom-grid">
+
+    <!-- 网络 -->
+
+    <div class="card">
+
+        <div class="card-title">
+            <span class="title-icon">⌁</span>
+            <span>网络信息</span>
+        </div>
+
+        <div class="network-main">
+
+            <div>
+                <label>网络接口</label>
+                <strong id="networkInterface">eth0</strong>
+            </div>
+
+            <div>
+                <label>IP 地址</label>
+                <strong id="ipAddress">--</strong>
+            </div>
+
+        </div>
+
+        <div class="network-speed">
+
+            <div class="speed-box download">
+                <label>下载速度</label>
+                <strong id="downloadSpeed">0 KB/s</strong>
+            </div>
+
+            <div class="speed-box upload">
+                <label>上传速度</label>
+                <strong id="uploadSpeed">0 KB/s</strong>
+            </div>
+
+        </div>
+
+        <div class="network-total">
+            <div>
+                <label>累计接收</label>
+                <strong id="rxTotal">--</strong>
+            </div>
+
+            <div>
+                <label>累计发送</label>
+                <strong id="txTotal">--</strong>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- 磁盘 -->
+
+    <div class="card">
+
+        <div class="card-title">
+            <span class="title-icon">▤</span>
+            <span>磁盘信息</span>
+        </div>
+
+        <div id="disks"></div>
+
+    </div>
+
+
+    <!-- 服务 -->
+
+    <div class="card">
+
+        <div class="card-title">
+            <span class="title-icon">◈</span>
+            <span>服务状态</span>
+        </div>
+
+        <div id="services"></div>
+
+    </div>
+
+
+    <!-- 系统 -->
+
+    <div class="card">
+
+        <div class="card-title">
+            <span class="title-icon">▧</span>
+            <span>系统信息</span>
+        </div>
+
+        <div class="system-info">
+
+            <div>
+                <label>主机名</label>
+                <strong id="hostname">--</strong>
+            </div>
+
+            <div>
+                <label>发行版本</label>
+                <strong id="distribution">--</strong>
+            </div>
+
+            <div>
+                <label>系统</label>
+                <strong id="systemOS">--</strong>
+            </div>
+
+            <div>
+                <label>内核版本</label>
+                <strong id="kernel">--</strong>
+            </div>
+
+            <div>
+                <label>系统架构</label>
+                <strong id="systemArchitecture">--</strong>
+            </div>
+
+            <div>
+                <label>系统时间</label>
+                <strong id="systemTime">--</strong>
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<footer>
+    OneCloud Device Management · <span id="footerTime">--</span>
+</footer>
+
+</div>
+
+<script src="/js/app.js"></script>
+
+</body>
+</html>
