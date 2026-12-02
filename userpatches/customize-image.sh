@@ -391,6 +391,77 @@ log "Dashboard 安装路径：$DASHBOARD_DST"
 log "Dashboard 服务：$(systemctl is-enabled onecloud-dashboard.service)"
 log "Dashboard 安装完成"
 
+# ==========================================================
+# File Browser：轻量级网页文件管理器（ARMv7）
+# 端口：8081
+# ==========================================================
+
+log "Installing File Browser..."
+
+FILEBROWSER_VERSION="v2.63.23"
+FILEBROWSER_ARCHIVE="linux-armv7-filebrowser.tar.gz"
+FILEBROWSER_URL="https://github.com/filebrowser/filebrowser/releases/download/${FILEBROWSER_VERSION}/${FILEBROWSER_ARCHIVE}"
+FILEBROWSER_TMP="/tmp/filebrowser-install"
+
+mkdir -p "$FILEBROWSER_TMP"
+cd "$FILEBROWSER_TMP"
+
+# 下载 ARMv7 二进制及官方校验文件
+curl -fL --retry 3 --retry-delay 2 \
+    "$FILEBROWSER_URL" \
+    -o "$FILEBROWSER_ARCHIVE"
+
+curl -fL --retry 3 --retry-delay 2 \
+    "https://github.com/filebrowser/filebrowser/releases/download/${FILEBROWSER_VERSION}/filebrowser_${FILEBROWSER_VERSION#v}_checksums.txt" \
+    -o checksums.txt
+
+# 校验下载文件
+grep " ${FILEBROWSER_ARCHIVE}\$" checksums.txt | sha256sum -c -
+
+# 解压并检查架构
+tar -xzf "$FILEBROWSER_ARCHIVE"
+
+if ! file ./filebrowser | grep -q "ARM"; then
+    log "ERROR: File Browser binary is not ARM architecture"
+    exit 1
+fi
+
+install -m 0755 ./filebrowser /usr/local/bin/filebrowser
+
+# 创建独立运行账户
+if ! id filebrowser >/dev/null 2>&1; then
+    useradd --system \
+        --home-dir /var/lib/filebrowser \
+        --shell /usr/sbin/nologin \
+        filebrowser
+fi
+
+# 数据库和文件目录
+mkdir -p /var/lib/filebrowser
+mkdir -p /mnt/onecloud-share
+
+chown -R filebrowser:filebrowser /var/lib/filebrowser
+chown -R filebrowser:filebrowser /mnt/onecloud-share
+
+chmod 750 /var/lib/filebrowser
+chmod 755 /mnt/onecloud-share
+
+# 安装 systemd 服务
+if [ -f /tmp/overlay/etc/systemd/system/filebrowser.service ]; then
+    install -m 0644 \
+        /tmp/overlay/etc/systemd/system/filebrowser.service \
+        /etc/systemd/system/filebrowser.service
+else
+    log "ERROR: filebrowser.service not found in overlay"
+    exit 1
+fi
+
+systemctl enable filebrowser.service
+
+rm -rf "$FILEBROWSER_TMP"
+
+log "File Browser installation completed."
+
 #清理安装
 apt-get clean
 rm -rf /var/lib/apt/lists/*
