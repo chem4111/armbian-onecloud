@@ -33,7 +33,40 @@ function setProgress(id, value) {
         element.style.width = `${Math.max(0, Math.min(value, 100))}%`;
     }
 }
+// 更新顶部服务状态
+function updateHeaderService(id, running, available = true) {
+    const dot = $(id + "StatusDot");
+    const text = $(id + "StatusText");
 
+    if (!dot || !text) return;
+
+    dot.classList.remove("online", "offline", "checking");
+
+    if (!available) {
+        dot.classList.add("checking");
+        text.textContent = "检测失败";
+    } else if (running) {
+        dot.classList.add("online");
+        text.textContent = "运行中";
+    } else {
+        dot.classList.add("offline");
+        text.textContent = "已停止";
+    }
+}
+
+// 更新 SSH、AList、File Browser 状态
+function updateHeaderServices(services) {
+    if (!services) {
+        ["ssh", "alist", "filebrowser"].forEach(name => {
+            updateHeaderService(name, false, false);
+        });
+        return;
+    }
+
+    updateHeaderService("ssh", services.ssh);
+    updateHeaderService("alist", services.alist);
+    updateHeaderService("filebrowser", services.filebrowser);
+}
 function renderDisks(disks) {
     const container = $("disks");
 
@@ -173,6 +206,9 @@ function update(data) {
 
     // Services
     renderServices(data.services);
+
+    // Header service status
+    updateHeaderServices(data.service_status);
 }
 
 async function refresh() {
