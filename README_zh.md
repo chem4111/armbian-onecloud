@@ -2,7 +2,7 @@
 
 [![build](https://img.shields.io/github/actions/workflow/status/hzyitc/armbian-onecloud/ci.yml)](https://github.com/hzyitc/armbian-onecloud/actions/workflows/ci.yml) [![downloads](https://img.shields.io/github/downloads/hzyitc/armbian-onecloud/total)](https://github.com/hzyitc/armbian-onecloud/releases) [![downloads@latest](https://img.shields.io/github/downloads/hzyitc/armbian-onecloud/latest/total)](https://github.com/hzyitc/armbian-onecloud/releases/latest)
 
-[README](README.md) | [中文文档](README_zh.md)
+ [中文文档](README_zh.md)
 
 **所有修改均已提交至[官方仓库](https://github.com/armbian/build)，您可以直接使用[官方仓库](https://github.com/armbian/build)进行编译。**
 
@@ -52,6 +52,14 @@ fatload ${bootdev} 0x20800000 boot.scr && autoscr 0x20800000
 具体定义参见`dts`(由 `patch/kernel/archive/meson-6.12/onecloud-0001-add-dts.patch` 添加)
 
 注：`dts`中的引脚是在`V1.0的板子`上测量出来的，未在`V1.3的板子`上面验证。
+
+## `预装信息面板`
+
+OneCloud 镜像预装 OneCloud Dashboard 设备管理面板，用于统一查看设备硬件信息、系统运行状态及预装应用。
+
+## `预装Alist`
+
+镜像已集成 AList 文件列表程序，用于文件管理、文件分享及多存储管理。
 
 ## 相关链接
 
