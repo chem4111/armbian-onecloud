@@ -1,3 +1,4 @@
+
 {
     "name": "OneCloud",
     "title": "设备管理中心",
@@ -8,6 +9,13 @@
             "description": "文件管理与网盘",
             "port": 5244,
             "icon": "folder",
+            "enabled": true
+        },
+        {
+            "name": "File Browser",
+            "description": "本地文件浏览、上传与下载",
+            "port": 8081,
+            "icon": "files",
             "enabled": true
         }
     ]
