@@ -299,3 +299,60 @@ apt-get clean
 rm -rf /var/lib/apt/lists/*
 
 log "AList 安装完成"
+# --------------------------------------------------
+# OneCloud Dashboard
+# --------------------------------------------------
+
+log "安装 OneCloud Dashboard"
+
+DASHBOARD_SRC="/tmp/overlay/opt/onecloud-dashboard"
+
+if [[ ! -d "$DASHBOARD_SRC" ]]; then
+    log "错误：缺少 Dashboard 文件"
+    exit 1
+fi
+
+install -d -m 0755 /opt/onecloud-dashboard
+
+cp -a "$DASHBOARD_SRC/." /opt/onecloud-dashboard/
+
+# 创建 Dashboard 专用用户
+
+if ! id dashboard >/dev/null 2>&1; then
+    useradd --system \
+        --home-dir /opt/onecloud-dashboard \
+        --shell /usr/sbin/nologin \
+        dashboard
+fi
+
+chown -R root:root /opt/onecloud-dashboard
+
+find /opt/onecloud-dashboard \
+    -type d -exec chmod 755 {} \;
+
+find /opt/onecloud-dashboard \
+    -type f -exec chmod 644 {} \;
+
+# 安装 Dashboard 服务
+
+DASHBOARD_SERVICE="/tmp/overlay/etc/systemd/system/onecloud-dashboard.service"
+
+if [[ ! -f "$DASHBOARD_SERVICE" ]]; then
+    log "错误：缺少 onecloud-dashboard.service"
+    exit 1
+fi
+
+install -D -m 0644 \
+    "$DASHBOARD_SERVICE" \
+    /etc/systemd/system/onecloud-dashboard.service
+
+systemctl enable onecloud-dashboard.service
+
+# Python 检查
+
+if ! python3 -c "import http.server, json, os, subprocess"; then
+    log "错误：Python3 环境异常"
+    exit 1
+fi
+
+log "Dashboard 安装完成"
