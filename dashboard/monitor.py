@@ -311,7 +311,7 @@ def get_system():
         "distribution": command(["lsb_release", "-ds"]),
         "kernel": platform.release(),
         "architecture": platform.machine(),
-        "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "time": datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S"),
         "uptime": get_uptime()
     }
 
