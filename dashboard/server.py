@@ -1,9 +1,11 @@
+
 #!/usr/bin/env python3
 
 import os
 import json
 import time
 import threading
+from urllib.parse import urlparse
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 
 from monitor import collect
@@ -17,9 +19,21 @@ with open(CONFIG_FILE, "r") as f:
 
 PORT = CONFIG.get("port", 80)
 
-DATA = {}
+DATA = {
+    "service_status": {
+        "ssh": False,
+        "alist": False,
+        "filebrowser": False
+    },
+    "services": []
+}
+
 DATA_LOCK = threading.Lock()
 
+
+# ==========================================
+# 后台监控线程
+# ==========================================
 
 def monitor_worker():
     global DATA
@@ -37,40 +51,59 @@ def monitor_worker():
         time.sleep(1)
 
 
+# ==========================================
+# HTTP 请求处理
+# ==========================================
+
 class Handler(SimpleHTTPRequestHandler):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=WWW_DIR, **kwargs)
 
-    def do_GET(self):
+    def do_GET():
 
-        if self.path == "/api/status":
+        path = urlparse(self.path).path
+
+        if path == "/api/status":
             with DATA_LOCK:
                 result = dict(DATA)
 
             self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header(
+                "Content-Type",
+                "application/json; charset=utf-8"
+            )
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
 
             self.wfile.write(
-                json.dumps(result, ensure_ascii=False).encode("utf-8")
+                json.dumps(
+                    result,
+                    ensure_ascii=False
+                ).encode("utf-8")
             )
             return
 
-        if self.path == "/api/apps":
+        if path == "/api/apps":
             result = CONFIG.get("apps", [])
 
             self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header(
+                "Content-Type",
+                "application/json; charset=utf-8"
+            )
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
 
             self.wfile.write(
-                json.dumps(result, ensure_ascii=False).encode("utf-8")
+                json.dumps(
+                    result,
+                    ensure_ascii=False
+                ).encode("utf-8")
             )
             return
 
-        if self.path == "/":
+        if path == "/":
             self.path = "/index.html"
 
         return super().do_GET()
@@ -79,6 +112,10 @@ class Handler(SimpleHTTPRequestHandler):
         print("[Dashboard]", fmt % args, flush=True)
 
 
+# ==========================================
+# 主程序
+# ==========================================
+
 def main():
 
     threading.Thread(
@@ -86,9 +123,15 @@ def main():
         daemon=True
     ).start()
 
-    server = HTTPServer(("0.0.0.0", PORT), Handler)
+    server = HTTPServer(
+        ("0.0.0.0", PORT),
+        Handler
+    )
 
-    print(f"OneCloud Dashboard started: http://0.0.0.0:{PORT}", flush=True)
+    print(
+        f"OneCloud Dashboard started: http://0.0.0.0:{PORT}",
+        flush=True
+    )
 
     server.serve_forever()
 
