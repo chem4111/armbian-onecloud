@@ -467,5 +467,5 @@ log "File Browser installation completed."
 apt-get clean
 rm -rf /var/lib/apt/lists/*
 
-log "Alist&面板安装完成"
+log "AList、Dashboard、File Browser 安装完成"
 echo "[ONECLOUD] customize-image.sh FINISHED"
