@@ -3,13 +3,13 @@ name: CI
 
 on:
   workflow_dispatch:
- # push:
- #   branches:
- #     - Auto
- #   paths:
- #     - .github/workflows/ci.yml
- #     - userpatches/**
- #     - dashboard/**
+  push:
+    branches:
+      - Auto
+    paths:
+      - .github/workflows/ci.yml
+      - userpatches/**
+      - dashboard/**
 
 env:
   SCRIPT_REPO: ${{ github.repository }}
