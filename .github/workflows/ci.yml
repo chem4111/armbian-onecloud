@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/ci.yml
       - userpatches/**
+      - dashboard/**
 
 env:
   SCRIPT_REPO: ${{ github.repository }}
@@ -319,52 +320,87 @@ jobs:
           path: custom-config
 
       # ----------------------------------------------
-      # 安装 userpatches
+      # 安装 OneCloud 定制配置
       # ----------------------------------------------
+
       - name: Install custom image configuration
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          echo "===== 检查定制脚本 ====="
+          CUSTOM_DIR="custom-config"
+          CUSTOM_PATCHES="$CUSTOM_DIR/userpatches"
+          CUSTOM_DASHBOARD="$CUSTOM_DIR/dashboard"
 
-          CUSTOM_DIR="custom-config/userpatches"
-          CUSTOM_SCRIPT="$CUSTOM_DIR/customize-image.sh"
+          echo "===== 1. 检查定制脚本 ====="
+
+          CUSTOM_SCRIPT="$CUSTOM_PATCHES/customize-image.sh"
 
           if [[ ! -f "$CUSTOM_SCRIPT" ]]; then
             echo "ERROR: 找不到 customize-image.sh"
             exit 1
           fi
 
-          echo "===== 检查 Alist 服务文件 ====="
+          echo "===== 2. 检查服务文件 ====="
 
-          SERVICE_SRC="$CUSTOM_DIR/userpatches/overlay/etc/systemd/system/alist.service"
+          test -f "$CUSTOM_PATCHES/overlay/etc/systemd/system/alist.service"
+          test -f "$CUSTOM_PATCHES/overlay/etc/systemd/system/onecloud-dashboard.service"
 
-          if [[ ! -f "$SERVICE_SRC" ]]; then
-            echo "ERROR: 找不到 alist.service"
-            find custom-config -type f -name "alist.service" -print
+          echo "===== 3. 检查 Dashboard 源码 ====="
+
+          if [[ ! -d "$CUSTOM_DASHBOARD" ]]; then
+            echo "ERROR: 找不到 dashboard 目录"
             exit 1
           fi
 
-          echo "===== 安装定制脚本 ====="
+          test -f "$CUSTOM_DASHBOARD/server.py"
+          test -f "$CUSTOM_DASHBOARD/monitor.py"
+          test -f "$CUSTOM_DASHBOARD/config.json"
+          test -f "$CUSTOM_DASHBOARD/www/index.html"
+
+          echo "===== 4. 安装 customize-image.sh ====="
 
           mkdir -p userpatches
-          cp "$CUSTOM_SCRIPT" userpatches/customize-image.sh
-          chmod +x userpatches/customize-image.sh
 
-          echo "===== 安装 Overlay 文件 ====="
+          cp "$CUSTOM_SCRIPT" userpatches/customize-image.sh
+          chmod 0755 userpatches/customize-image.sh
+
+          echo "===== 5. 安装 systemd overlay ====="
 
           mkdir -p userpatches/overlay
-          cp -a "$CUSTOM_DIR/userpatches/overlay/." userpatches/overlay/
 
-          echo "===== 最终检查 ====="
+          cp -a "$CUSTOM_PATCHES/overlay/." userpatches/overlay/
+
+          echo "===== 6. 安装 Dashboard 到 overlay ====="
+
+          DASHBOARD_DST="userpatches/overlay/opt/onecloud-dashboard"
+
+          mkdir -p "$DASHBOARD_DST"
+
+          cp -a "$CUSTOM_DASHBOARD/." "$DASHBOARD_DST/"
+
+          echo "===== 7. 验证最终文件 ====="
 
           test -f userpatches/customize-image.sh
+
           test -f userpatches/overlay/etc/systemd/system/alist.service
+          test -f userpatches/overlay/etc/systemd/system/onecloud-dashboard.service
 
-          find userpatches -type f -print
+          test -f "$DASHBOARD_DST/server.py"
+          test -f "$DASHBOARD_DST/monitor.py"
+          test -f "$DASHBOARD_DST/config.json"
+          test -f "$DASHBOARD_DST/www/index.html"
 
-          echo "Custom configuration installed successfully"
+          echo "===== 8. 检查脚本语法 ====="
+
+          bash -n userpatches/customize-image.sh
+
+          echo "===== 9. 输出最终目录 ====="
+
+          find userpatches -type f -print | sort
+
+          echo "===== 定制配置安装完成 ====="
+
       # ----------------------------------------------
       # 应用 Armbian 补丁
       # ----------------------------------------------
