@@ -1,0 +1,14 @@
+{
+    "name": "OneCloud",
+    "title": "设备管理中心",
+    "port": 80,
+    "apps": [
+        {
+            "name": "AList",
+            "description": "文件管理与网盘",
+            "port": 5244,
+            "icon": "folder",
+            "enabled": true
+        }
+    ]
+}
