@@ -345,6 +345,7 @@ jobs:
 
           test -f "$CUSTOM_PATCHES/overlay/etc/systemd/system/alist.service"
           test -f "$CUSTOM_PATCHES/overlay/etc/systemd/system/onecloud-dashboard.service"
+          test -f "$CUSTOM_PATCHES/overlay/etc/systemd/system/filebrowser.service"
 
           echo "===== 3. 检查 Dashboard 源码 ====="
 
@@ -385,6 +386,7 @@ jobs:
 
           test -f userpatches/overlay/etc/systemd/system/alist.service
           test -f userpatches/overlay/etc/systemd/system/onecloud-dashboard.service
+          test -f userpatches/overlay/etc/systemd/system/filebrowser.service
 
           test -f "$DASHBOARD_DST/server.py"
           test -f "$DASHBOARD_DST/monitor.py"
