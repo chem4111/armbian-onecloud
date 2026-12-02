@@ -196,105 +196,240 @@ log "AList 版本：${ALIST_TAG}"
 log "AList 安装路径：$(command -v alist)"
 log "AList systemd 服务：$(systemctl is-enabled alist.service)"
 
-#-----------------------------------------------------------------
-# ==========================================
-# 首次 SSH 登录后设置 AList 管理员密码
-# ==========================================
+# ==========================================================
+# OneCloud 首次启动初始化
+# 当前初始化项目：AList、File Browser
+# 后续可扩展其他服务
+# ==========================================================
 
-log "配置首次启动 AList 密码初始化脚本"
+log "配置 OneCloud 首次启动初始化脚本"
 
-cat > /root/provisioning.sh <<'EOF'
+cat > /root/onecloud-firstboot-setup.sh <<'EOF'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+SCRIPT_NAME="OneCloud 首次初始化"
+
+ALIST_BIN="/usr/local/bin/alist"
+ALIST_DATA="/var/lib/alist"
+
+FILEBROWSER_BIN="/usr/local/bin/filebrowser"
+FILEBROWSER_DB="/var/lib/filebrowser/filebrowser.db"
+
+# 退出时清理密码变量
+cleanup() {
+    unset ALIST_PASS1 ALIST_PASS2
+    unset FB_PASS1 FB_PASS2
+}
+trap cleanup EXIT
+
 echo
-echo "======================================"
-echo "       OneCloud AList 初始化"
-echo "======================================"
+echo "=========================================="
+echo "          OneCloud 首次初始化"
+echo "=========================================="
+echo
+echo "本次将初始化以下服务："
+echo "  1. AList"
+echo "  2. File Browser"
 echo
 
 # 确保有交互终端
 if [[ ! -r /dev/tty ]]; then
-    echo "没有检测到交互终端，跳过 AList 密码设置"
+    echo "没有检测到交互终端，跳过初始化"
     exit 0
 fi
 
-# 将交互输入输出绑定到 SSH 终端
+# 将输入输出绑定到 SSH 终端
 exec </dev/tty >/dev/tty 2>&1
 
-echo "正在启动 AList..."
-systemctl start alist
+# ==========================================================
+# 密码输入函数
+# ==========================================================
 
-# 等待服务启动
-for i in $(seq 1 30); do
-    if systemctl is-active --quiet alist; then
-        break
+read_password() {
+    local service_name="$1"
+    local password1=""
+    local password2=""
+
+    while true; do
+        echo
+        echo "设置 ${service_name} 管理员密码"
+
+        read -rsp "请输入新密码: " password1
+        echo
+
+        read -rsp "请再次输入密码: " password2
+        echo
+
+        if [[ -z "$password1" ]]; then
+            echo "密码不能为空，请重新输入"
+            continue
+        fi
+
+        if [[ "$password1" != "$password2" ]]; then
+            echo "两次密码不一致，请重新输入"
+            continue
+        fi
+
+        REPLY_PASSWORD="$password1"
+        unset password1 password2
+        return 0
+    done
+}
+
+# ==========================================================
+# 等待 systemd 服务启动
+# ==========================================================
+
+wait_service() {
+    local service="$1"
+    local timeout="${2:-30}"
+
+    for ((i=0; i<timeout; i++)); do
+        if systemctl is-active --quiet "$service"; then
+            return 0
+        fi
+        sleep 1
+    done
+
+    echo "错误：${service} 启动失败"
+    systemctl status "$service" --no-pager || true
+    return 1
+}
+
+# ==========================================================
+# 1. 初始化 AList
+# ==========================================================
+
+init_alist() {
+    echo
+    echo "=========================================="
+    echo "              初始化 AList"
+    echo "=========================================="
+
+    if [[ ! -x "$ALIST_BIN" ]]; then
+        echo "错误：找不到 AList 程序"
+        return 1
     fi
-    sleep 1
-done
 
-if ! systemctl is-active --quiet alist; then
-    echo "错误：AList 启动失败"
-    echo "请执行 systemctl status alist 检查"
-    exit 1
-fi
+    echo "正在启动 AList..."
+    systemctl start alist
 
-# 给 AList 数据库初始化留一点时间
-sleep 2
+    wait_service alist 30
 
-echo
-echo "请设置 AList Web 管理员密码"
-echo "用户名：admin"
-echo
+    read_password "AList"
+    ALIST_PASS1="$REPLY_PASSWORD"
+    unset REPLY_PASSWORD
 
-while true; do
-    read -rsp "请输入新密码: " PASS1
     echo
+    echo "正在设置 AList 管理员密码..."
 
-    read -rsp "请再次输入密码: " PASS2
-    echo
+    if runuser -u alist -- /bin/sh -c \
+        'cd /var/lib/alist && exec /usr/local/bin/alist admin set "$1"' \
+        sh "$ALIST_PASS1"; then
 
-    if [[ -z "$PASS1" ]]; then
-        echo "密码不能为空，请重新输入"
-        continue
+        echo "AList 管理员密码设置成功"
+        echo "访问地址：http://设备IP:5244"
+        echo "登录账号：admin"
+    else
+        echo "错误：AList 密码设置失败"
+        return 1
     fi
 
-    if [[ "$PASS1" != "$PASS2" ]]; then
-        echo "两次密码不一致，请重新输入"
-        continue
+    unset ALIST_PASS1
+}
+
+# ==========================================================
+# 2. 初始化 File Browser
+# ==========================================================
+
+init_filebrowser() {
+    echo
+    echo "=========================================="
+    echo "           初始化 File Browser"
+    echo "=========================================="
+
+    if [[ ! -x "$FILEBROWSER_BIN" ]]; then
+        echo "错误：找不到 File Browser 程序"
+        return 1
     fi
 
-    break
-done
+    echo "正在启动 File Browser..."
+    systemctl start filebrowser
 
-echo
-echo "正在设置 AList 管理员密码..."
+    # 等待 File Browser 创建数据库
+    for ((i=0; i<30; i++)); do
+        if [[ -s "$FILEBROWSER_DB" ]]; then
+            break
+        fi
+        sleep 1
+    done
 
-if runuser -u alist -- /bin/sh -c \
-    'cd /var/lib/alist && exec /usr/local/bin/alist admin set "$1"' \
-    sh "$PASS1"; then
+    if [[ ! -s "$FILEBROWSER_DB" ]]; then
+        echo "错误：File Browser 数据库初始化失败"
+        systemctl status filebrowser --no-pager || true
+        return 1
+    fi
+
+    # 停止服务，避免服务进程与 CLI 同时操作数据库
+    systemctl stop filebrowser
+
+    read_password "File Browser"
+    FB_PASS1="$REPLY_PASSWORD"
+    unset REPLY_PASSWORD
 
     echo
-    echo "AList 管理员密码设置成功！"
-    echo "访问地址：http://设备IP:5244"
-    echo "登录账号：admin"
-else
-    echo
-    echo "密码设置失败，请检查 AList 数据库和服务状态"
-    unset PASS1 PASS2
-    exit 1
-fi
+    echo "正在设置 File Browser 管理员密码..."
 
-unset PASS1 PASS2
+    if runuser -u filebrowser -- "$FILEBROWSER_BIN" users update admin \
+        --password "$FB_PASS1" \
+        --database "$FILEBROWSER_DB"; then
+
+        echo "File Browser 管理员密码设置成功"
+        echo "访问地址：http://设备IP:8081"
+        echo "登录账号：admin"
+    else
+        echo "错误：File Browser 密码设置失败"
+        systemctl start filebrowser || true
+        return 1
+    fi
+
+    unset FB_PASS1
+
+    # 恢复服务
+    systemctl start filebrowser
+    wait_service filebrowser 30
+}
+
+# ==========================================================
+# 初始化主流程
+# ==========================================================
+
+init_alist
+init_filebrowser
 
 echo
-echo "OneCloud 首次初始化完成！"
-rm -f /root/provisioning.sh
+echo "=========================================="
+echo "       OneCloud 首次初始化完成"
+echo "=========================================="
+echo
+echo "AList:"
+echo "  http://设备IP:5244"
+echo
+echo "File Browser:"
+echo "  http://设备IP:8081"
+echo
+
+# 初始化成功后删除脚本
+rm -f /root/onecloud-firstboot-setup.sh
+
+echo "首次初始化脚本已清理"
 EOF
 
-chmod 700 /root/provisioning.sh
+chmod 700 /root/onecloud-firstboot-setup.sh
 
-log "首次启动 AList 密码初始化脚本配置完成"
+log "OneCloud 首次启动初始化脚本配置完成"
+
 
 
 # --------------------------------------------------
