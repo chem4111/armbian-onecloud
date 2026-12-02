@@ -1,3 +1,9 @@
+
+/* ==========================================================
+   OneCloud Device Management
+   Main Stylesheet
+   ========================================================== */
+
 * {
     box-sizing: border-box;
 }
@@ -20,10 +26,15 @@ body {
     padding: 24px;
 }
 
+/* ==========================================================
+   Header
+   ========================================================== */
+
 .header {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 18px;
     margin-bottom: 24px;
 }
 
@@ -31,6 +42,7 @@ body {
     display: flex;
     align-items: center;
     gap: 14px;
+    flex-shrink: 0;
 }
 
 .logo {
@@ -64,6 +76,8 @@ body {
 .header-right {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 12px;
 }
 
@@ -73,6 +87,7 @@ body {
     gap: 8px;
     font-size: 13px;
     color: #4d6079;
+    white-space: nowrap;
 }
 
 .online-dot {
@@ -80,6 +95,40 @@ body {
     height: 8px;
     background: #22c55e;
     border-radius: 50%;
+    flex-shrink: 0;
+}
+
+/* 顶部核心服务状态 */
+
+.header-service-status {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: #718096;
+    white-space: nowrap;
+}
+
+.header-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+    background: #f59e0b;
+    flex-shrink: 0;
+}
+
+.header-status-dot.online {
+    background: #22c55e;
+    box-shadow: 0 0 5px rgba(34, 197, 94, .3);
+}
+
+.header-status-dot.offline {
+    background: #ef4444;
+}
+
+.header-status-dot.checking {
+    background: #f59e0b;
 }
 
 .icon-btn {
@@ -90,7 +139,18 @@ body {
     border-radius: 10px;
     cursor: pointer;
     color: #52637b;
+    flex-shrink: 0;
+    transition: .2s;
 }
+
+.icon-btn:hover {
+    border-color: #91bfff;
+    color: #3184f6;
+}
+
+/* ==========================================================
+   Card
+   ========================================================== */
 
 .card {
     background: white;
@@ -98,13 +158,6 @@ body {
     border-radius: 15px;
     padding: 20px;
     box-shadow: 0 4px 14px rgba(38, 62, 94, .035);
-}
-
-.top-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 18px;
-    margin-bottom: 18px;
 }
 
 .card-title {
@@ -127,6 +180,21 @@ body {
     color: #9aa7b8;
     margin-left: auto;
 }
+
+/* ==========================================================
+   Top Grid
+   ========================================================== */
+
+.top-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-bottom: 18px;
+}
+
+/* ==========================================================
+   Hardware
+   ========================================================== */
 
 .hardware-grid {
     display: grid;
@@ -151,6 +219,10 @@ body {
     font-weight: 600;
     word-break: break-word;
 }
+
+/* ==========================================================
+   Runtime
+   ========================================================== */
 
 .runtime-grid {
     display: grid;
@@ -178,6 +250,10 @@ body {
     border-radius: 8px;
     transition: width .5s;
 }
+
+/* ==========================================================
+   Applications
+   ========================================================== */
 
 .applications {
     margin-bottom: 18px;
@@ -218,6 +294,7 @@ body {
     align-items: center;
     justify-content: center;
     font-size: 20px;
+    flex-shrink: 0;
 }
 
 .app-name {
@@ -231,11 +308,19 @@ body {
     font-size: 12px;
 }
 
+/* ==========================================================
+   Bottom Grid
+   ========================================================== */
+
 .bottom-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 18px;
 }
+
+/* ==========================================================
+   Network
+   ========================================================== */
 
 .network-main {
     display: flex;
@@ -277,6 +362,10 @@ body {
     font-size: 13px;
 }
 
+/* ==========================================================
+   Disk
+   ========================================================== */
+
 #disks {
     display: flex;
     flex-direction: column;
@@ -316,6 +405,10 @@ body {
     margin-top: 7px;
 }
 
+/* ==========================================================
+   Services List
+   ========================================================== */
+
 .service-item {
     display: flex;
     justify-content: space-between;
@@ -328,6 +421,8 @@ body {
     border-bottom: none;
 }
 
+/* 下方服务列表，独立于顶部状态 */
+
 .service-status {
     display: flex;
     align-items: center;
@@ -338,6 +433,7 @@ body {
     width: 7px;
     height: 7px;
     border-radius: 50%;
+    flex-shrink: 0;
 }
 
 .service-running {
@@ -347,6 +443,10 @@ body {
 .service-stopped {
     background: #f59e0b;
 }
+
+/* ==========================================================
+   System Info
+   ========================================================== */
 
 .system-info {
     display: grid;
@@ -361,12 +461,20 @@ body {
     word-break: break-word;
 }
 
+/* ==========================================================
+   Footer
+   ========================================================== */
+
 footer {
     text-align: center;
     padding: 22px;
     color: #a2adbc;
     font-size: 11px;
 }
+
+/* ==========================================================
+   Dark Theme
+   ========================================================== */
 
 body.dark {
     background: #151b26;
@@ -377,6 +485,10 @@ body.dark .card,
 body.dark .icon-btn {
     background: #202938;
     border-color: #303b4d;
+}
+
+body.dark .icon-btn {
+    color: #c1ccdc;
 }
 
 body.dark .info-item strong,
@@ -391,6 +503,10 @@ body.dark .app-item {
     color: #e0e8f3;
 }
 
+body.dark .app-item:hover {
+    border-color: #4c91f8;
+}
+
 body.dark .speed-box {
     background: #273345;
 }
@@ -399,6 +515,22 @@ body.dark .progress,
 body.dark .disk-progress {
     background: #344256;
 }
+
+body.dark .service-item {
+    border-bottom-color: #303b4d;
+}
+
+body.dark .header-service-status {
+    color: #aab7c8;
+}
+
+body.dark .online {
+    color: #c1ccdc;
+}
+
+/* ==========================================================
+   Responsive
+   ========================================================== */
 
 @media(max-width: 1000px) {
     .top-grid,
@@ -414,10 +546,22 @@ body.dark .disk-progress {
 
     .header {
         align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 14px;
     }
 
     .brand h1 {
         font-size: 19px;
+    }
+
+    .header-right {
+        width: 100%;
+        justify-content: flex-start;
+        gap: 10px;
+    }
+
+    .header-service-status {
+        font-size: 11px;
     }
 
     .hardware-grid {
@@ -431,5 +575,23 @@ body.dark .disk-progress {
     .app-item {
         flex: 1 1 140px;
         width: auto;
+    }
+
+    .card {
+        padding: 16px;
+    }
+}
+
+@media(max-width: 380px) {
+    .header-right {
+        gap: 8px;
+    }
+
+    .header-service-status {
+        font-size: 10px;
+    }
+
+    .online {
+        font-size: 11px;
     }
 }
