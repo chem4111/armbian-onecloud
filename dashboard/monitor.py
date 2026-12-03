@@ -397,10 +397,8 @@ def service_status(name):
 
 def get_services():
     """
-    统一获取服务状态。
-
-    每个服务只查询一次 systemd，
-    同时提供给顶部状态栏和下方服务列表。
+    获取下方服务列表状态。
+    每个服务只查询一次 systemd。
     """
 
     service_names = [
@@ -418,14 +416,7 @@ def get_services():
     # 下方服务列表
     services_list = list(services.values())
 
-    # 顶部状态栏
-    header_status = {
-        "ssh": services["ssh"]["running"],
-        "alist": services["alist"]["running"],
-        "filebrowser": services["filebrowser"]["running"]
-    }
-
-    return services_list, header_status
+    return services_list
 
 
 # ==========================================
@@ -462,7 +453,7 @@ def get_system():
 def collect():
 
     # 统一获取服务状态
-    services, header_status = get_services()
+    services = get_services()
 
     return {
         "timestamp": time.time(),
@@ -489,8 +480,6 @@ def collect():
         # 下方服务状态列表
         "services": services,
 
-        # 顶部 SSH、AList、File Browser 状态
-        "service_status": header_status
     }
 
 
