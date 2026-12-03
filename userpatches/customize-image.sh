@@ -420,15 +420,35 @@ echo "File Browser:"
 echo "  http://设备IP:8081"
 echo
 
-# 初始化成功后删除脚本
+# 初始化成功后删除脚本和登录触发器
 rm -f /root/onecloud-firstboot-setup.sh
+rm -f /etc/profile.d/onecloud-firstboot.sh
 
-echo "首次初始化脚本已清理"
+echo "首次初始化脚本及触发器已清理"
+
 EOF
 
 chmod 700 /root/onecloud-firstboot-setup.sh
 
-log "OneCloud 首次启动初始化脚本配置完成"
+# 首次 root 交互式 SSH 登录自动执行初始化
+cat > /etc/profile.d/onecloud-firstboot.sh <<'EOF'
+#!/bin/bash
+
+if [[ $EUID -eq 0 ]] &&
+   [[ $- == *i* ]] &&
+   [[ -t 0 && -t 1 ]] &&
+   [[ -x /root/onecloud-firstboot-setup.sh ]]; then
+
+    /root/onecloud-firstboot-setup.sh || {
+        echo
+        echo "OneCloud 首次初始化未完成，请检查错误后重新登录重试。"
+    }
+fi
+EOF
+
+chmod 644 /etc/profile.d/onecloud-firstboot.sh
+
+log "OneCloud 首次登录初始化触发配置完成"
 
 
 
