@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 
 import os
@@ -60,7 +59,7 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=WWW_DIR, **kwargs)
 
-    def do_GET():
+    def do_GET(self):
 
         path = urlparse(self.path).path
 
